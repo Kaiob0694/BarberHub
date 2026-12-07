@@ -1,0 +1,276 @@
+import '../../core/constants.dart';
+import '../../core/utils/formatters.dart';
+import '../models/agendamento.dart';
+import '../models/barbearia.dart';
+import '../models/barbeiro.dart';
+import '../models/servico.dart';
+import '../models/usuario.dart';
+import 'app_repository.dart';
+
+class _Conta {
+  final Usuario usuario;
+  final String senha;
+  const _Conta(this.usuario, this.senha);
+}
+
+/// Implementação em memória, com dados de exemplo.
+/// Tudo é perdido ao fechar o app (por enquanto é só para desenvolver as telas).
+class MockAppRepository extends AppRepository {
+  final List<_Conta> _contas = [
+    const _Conta(
+      Usuario(id: 1, nome: 'Cliente Demo', email: 'demo@barbearia.com'),
+      '12345678',
+    ),
+  ];
+  final List<Agendamento> _agendamentos = [];
+  late final List<Barbearia> _barbearias = _criarBarbearias();
+
+  Usuario? _usuario;
+  int _proximoIdUsuario = 2;
+  int _proximoIdAgendamento = 100;
+
+  MockAppRepository() {
+    _semearAgendamentos();
+  }
+
+  static const Duration _latencia = Duration(milliseconds: 350);
+
+  // ---------- Dados de exemplo ----------
+  List<Barbearia> _criarBarbearias() {
+    return [
+      Barbearia(
+        id: 1,
+        nome: 'Barbearia Navalha de Ouro',
+        descricao:
+            'Corte clássico, barba na toalha quente e ambiente tranquilo.',
+        endereco: 'Rua Exemplo, 100 - Centro',
+        cidade: 'Pindamonhangaba',
+        telefone: '(12) 99999-0001',
+        abreMin: 9 * 60,
+        fechaMin: 19 * 60,
+        diasAbertos: {1, 2, 3, 4, 5, 6},
+        servicos: const [
+          Servico(id: 1, nome: 'Corte de cabelo', duracaoMin: 30, preco: 40),
+          Servico(id: 2, nome: 'Barba', duracaoMin: 30, preco: 30),
+          Servico(id: 3, nome: 'Corte + Barba', duracaoMin: 60, preco: 65),
+        ],
+        barbeiros: const [
+          Barbeiro(id: 1, nome: 'Carlos'),
+          Barbeiro(id: 2, nome: 'Rafael'),
+        ],
+      ),
+      Barbearia(
+        id: 2,
+        nome: 'Old School Barber',
+        descricao: 'Estilo retrô, degradês e atendimento com hora marcada.',
+        endereco: 'Av. Exemplo, 250 - Jardim',
+        cidade: 'Pindamonhangaba',
+        telefone: '(12) 99999-0002',
+        abreMin: 10 * 60,
+        fechaMin: 20 * 60,
+        diasAbertos: {2, 3, 4, 5, 6},
+        servicos: const [
+          Servico(id: 4, nome: 'Corte degradê', duracaoMin: 45, preco: 50),
+          Servico(id: 5, nome: 'Barba', duracaoMin: 30, preco: 35),
+          Servico(id: 6, nome: 'Corte + Barba', duracaoMin: 75, preco: 80),
+        ],
+        barbeiros: const [
+          Barbeiro(id: 3, nome: 'Bruno'),
+          Barbeiro(id: 4, nome: 'Diego'),
+        ],
+      ),
+    ];
+  }
+
+  /// Um horário já ocupado por "outro cliente", só para ver o bloqueio funcionando.
+  void _semearAgendamentos() {
+    final barbearia = _barbearias.first;
+    final amanha = DateTime.now().add(const Duration(days: 1));
+    _agendamentos.add(
+      Agendamento(
+        id: 1,
+        usuarioId: 0,
+        barbearia: barbearia,
+        barbeiro: barbearia.barbeiros.first,
+        servico: barbearia.servicos[2],
+        inicio: DateTime(amanha.year, amanha.month, amanha.day, 10, 0),
+      ),
+    );
+  }
+
+  // ---------- Autenticação ----------
+  @override
+  Usuario? get usuarioAtual => _usuario;
+
+  @override
+  Future<Usuario> entrar(String email, String senha) async {
+    await Future<void>.delayed(_latencia);
+    final emailLimpo = email.trim().toLowerCase();
+    for (final conta in _contas) {
+      if (conta.usuario.email == emailLimpo && conta.senha == senha) {
+        _usuario = conta.usuario;
+        notifyListeners();
+        return conta.usuario;
+      }
+    }
+    throw const RepositoryException('E-mail ou senha incorretos.');
+  }
+
+  @override
+  Future<Usuario> cadastrar({
+    required String nome,
+    required String email,
+    String? telefone,
+    required String senha,
+  }) async {
+    await Future<void>.delayed(_latencia);
+    final emailLimpo = email.trim().toLowerCase();
+    if (_contas.any((c) => c.usuario.email == emailLimpo)) {
+      throw const RepositoryException('Este e-mail já está cadastrado.');
+    }
+    final usuario = Usuario(
+      id: _proximoIdUsuario++,
+      nome: nome.trim(),
+      email: emailLimpo,
+      telefone: (telefone == null || telefone.trim().isEmpty) ? null : telefone.trim(),
+    );
+    _contas.add(_Conta(usuario, senha));
+    _usuario = usuario;
+    notifyListeners();
+    return usuario;
+  }
+
+  @override
+  void sair() {
+    _usuario = null;
+    notifyListeners();
+  }
+
+  // ---------- Barbearias ----------
+  @override
+  Future<List<Barbearia>> listarBarbearias({String busca = ''}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final termo = busca.trim().toLowerCase();
+    if (termo.isEmpty) return List.of(_barbearias);
+    return _barbearias.where((b) {
+      return b.nome.toLowerCase().contains(termo) ||
+          b.cidade.toLowerCase().contains(termo) ||
+          b.endereco.toLowerCase().contains(termo);
+    }).toList();
+  }
+
+  // ---------- Agenda ----------
+  @override
+  Future<List<String>> horariosDisponiveis({
+    required Barbearia barbearia,
+    required Barbeiro barbeiro,
+    required Servico servico,
+    required DateTime data,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return _calcularHorarios(barbearia, barbeiro, servico, data);
+  }
+
+  List<String> _calcularHorarios(
+    Barbearia barbearia,
+    Barbeiro barbeiro,
+    Servico servico,
+    DateTime data,
+  ) {
+    final dia = DateTime(data.year, data.month, data.day);
+    if (!barbearia.diasAbertos.contains(dia.weekday)) return [];
+
+    final abre = dia.add(Duration(minutes: barbearia.abreMin));
+    final fecha = dia.add(Duration(minutes: barbearia.fechaMin));
+    final duracao = Duration(minutes: servico.duracaoMin);
+    final passo = const Duration(minutes: slotMinutos);
+    final agora = DateTime.now();
+
+    final ocupados = _agendamentos.where(
+      (a) =>
+          a.barbeiro.id == barbeiro.id &&
+          a.status == StatusAgendamento.agendado,
+    );
+
+    final livres = <String>[];
+    for (var inicio = abre;
+        !inicio.add(duracao).isAfter(fecha);
+        inicio = inicio.add(passo)) {
+      if (!inicio.isAfter(agora)) continue;
+      final fim = inicio.add(duracao);
+      final conflito = ocupados.any(
+        (a) => inicio.isBefore(a.fim) && fim.isAfter(a.inicio),
+      );
+      if (!conflito) livres.add(formatarHora(inicio));
+    }
+    return livres;
+  }
+
+  @override
+  Future<Agendamento> agendar({
+    required Barbearia barbearia,
+    required Barbeiro barbeiro,
+    required Servico servico,
+    required DateTime data,
+    required String hora,
+  }) async {
+    await Future<void>.delayed(_latencia);
+    final usuario = _usuario;
+    if (usuario == null) {
+      throw const RepositoryException('Faça login para agendar.');
+    }
+
+    // Confere de novo no momento de confirmar (outro cliente pode ter pegado).
+    final livres = _calcularHorarios(barbearia, barbeiro, servico, data);
+    if (!livres.contains(hora)) {
+      throw const RepositoryException(
+        'Esse horário não está mais disponível. Escolha outro.',
+      );
+    }
+
+    final partes = hora.split(':');
+    final inicio = DateTime(
+      data.year,
+      data.month,
+      data.day,
+      int.parse(partes[0]),
+      int.parse(partes[1]),
+    );
+
+    final agendamento = Agendamento(
+      id: _proximoIdAgendamento++,
+      usuarioId: usuario.id,
+      barbearia: barbearia,
+      barbeiro: barbeiro,
+      servico: servico,
+      inicio: inicio,
+    );
+    _agendamentos.add(agendamento);
+    notifyListeners();
+    return agendamento;
+  }
+
+  @override
+  Future<List<Agendamento>> meusAgendamentos() async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final usuario = _usuario;
+    if (usuario == null) return [];
+    final lista = _agendamentos.where((a) => a.usuarioId == usuario.id).toList()
+      ..sort((a, b) => a.inicio.compareTo(b.inicio));
+    return lista;
+  }
+
+  @override
+  Future<void> cancelar(int agendamentoId) async {
+    await Future<void>.delayed(_latencia);
+    final usuario = _usuario;
+    final indice = _agendamentos.indexWhere(
+      (a) => a.id == agendamentoId && a.usuarioId == usuario?.id,
+    );
+    if (indice == -1 || !_agendamentos[indice].ehProximo) {
+      throw const RepositoryException('Não foi possível cancelar este agendamento.');
+    }
+    _agendamentos[indice].status = StatusAgendamento.cancelado;
+    notifyListeners();
+  }
+}
