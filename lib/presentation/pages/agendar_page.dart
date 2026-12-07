@@ -73,12 +73,23 @@ class _AgendarPageState extends State<AgendarPage> {
     final minhaRequisicao = ++_requisicao;
     setState(() => _carregandoHorarios = true);
 
-    final livres = await repository.horariosDisponiveis(
-      barbearia: widget.barbearia,
-      barbeiro: barbeiro,
-      servico: servico,
-      data: data,
-    );
+    List<String> livres;
+    try {
+      livres = await repository.horariosDisponiveis(
+        barbearia: widget.barbearia,
+        barbeiro: barbeiro,
+        servico: servico,
+        data: data,
+      );
+    } on RepositoryException catch (e) {
+      if (!mounted || minhaRequisicao != _requisicao) return;
+      setState(() {
+        _erro = e.mensagem;
+        _horarios = [];
+        _carregandoHorarios = false;
+      });
+      return;
+    }
 
     if (!mounted || minhaRequisicao != _requisicao) return; // resposta antiga
     setState(() {

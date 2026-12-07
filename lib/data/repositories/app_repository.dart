@@ -15,9 +15,8 @@ class RepositoryException implements Exception {
   String toString() => mensagem;
 }
 
-/// Contrato de dados do app. Hoje existe a implementação em memória
-/// ([MockAppRepository]); depois basta criar outra que fale com a API
-/// (PHP/MySQL, Firebase...) sem mexer nas telas.
+/// Contrato de dados do app. Há duas implementações: na nuvem
+/// (SupabaseAppRepository) e em memória (MockAppRepository, modo demonstração).
 abstract class AppRepository extends ChangeNotifier {
   Usuario? get usuarioAtual;
 
@@ -52,5 +51,9 @@ abstract class AppRepository extends ChangeNotifier {
 
   Future<List<Agendamento>> meusAgendamentos();
 
+  /// Agendamentos do barbeiro logado em [dia], em ordem de horário.
+  Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia);
+
+  /// Cancela um horário futuro (o próprio cliente ou o barbeiro).
   Future<void> cancelar(int agendamentoId);
 }

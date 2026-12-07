@@ -30,7 +30,9 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
 
   void _recarregar() {
     if (!mounted) return;
-     kukjsetState(() => _futuro = repository.meusAgendamentos());
+    setState(() {
+      _futuro = repository.meusAgendamentos();
+    });
   }
 
   Future<void> _cancelar(Agendamento a) async {
@@ -72,6 +74,14 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: _recarregar,
+              child: const Text('Não foi possível carregar. Tentar de novo'),
+            ),
+          );
         }
         final todos = snapshot.data ?? [];
         final proximos = todos.where((a) => a.ehProximo).toList();

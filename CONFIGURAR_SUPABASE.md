@@ -1,0 +1,27 @@
+# Ligar o BarberHub ao banco na nuvem
+
+1. Crie uma conta e um projeto em https://supabase.com (há plano gratuito).
+2. No painel do projeto, abra **SQL Editor**, cole todo o `supabase/schema.sql` e clique em **Run**.
+3. Para testar sem confirmar e-mail: **Authentication**, provedor **Email**, desligue **Confirm email**.
+   Ligue de novo antes de publicar o app.
+4. Clique em **Connect** e copie a **Project URL** e a **publishable key**.
+5. Copie `supabase.example.json` para `supabase.json` e cole os dois valores.
+   Use só a chave *publishable*, nunca a *secret*.
+6. Rode:
+
+       flutter pub get
+       flutter run --dart-define-from-file=supabase.json
+
+   Para gerar o APK: `flutter build apk --dart-define-from-file=supabase.json`
+
+## Liberar o painel para um barbeiro
+O barbeiro cria a conta no app; depois rode `supabase/ligar_barbeiro.sql` com o e-mail dele.
+Ele sai e entra de novo.
+
+## Modo demonstração
+`flutter run` sem o `supabase.json` usa dados em memória.
+Barbeiro de teste: `barbeiro@barbearia.com` / `12345678`.
+No modo demonstração nada é salvo.
+
+## Trocar os dados de exemplo
+Edite as barbearias, serviços e barbeiros em **Table Editor**.

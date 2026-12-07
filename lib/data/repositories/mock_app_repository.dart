@@ -1,5 +1,4 @@
-import '../../core/constants.dart';
-import '../../core/utils/formatters.dart';
+import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
@@ -18,7 +17,16 @@ class _Conta {
 class MockAppRepository extends AppRepository {
   final List<_Conta> _contas = [
     const _Conta(
-      Usuario(id: 1, nome: 'Cliente Demo', email: 'demo@barbearia.com'),
+      Usuario(id: '1', nome: 'Cliente Demo', email: 'demo@barbearia.com'),
+      '12345678',
+    ),
+    const _Conta(
+      Usuario(
+        id: _idContaCarlos,
+        nome: 'Carlos',
+        email: 'barbeiro@barbearia.com',
+        ehBarbeiro: true,
+      ),
       '12345678',
     ),
   ];
@@ -26,7 +34,10 @@ class MockAppRepository extends AppRepository {
   late final List<Barbearia> _barbearias = _criarBarbearias();
 
   Usuario? _usuario;
-  int _proximoIdUsuario = 2;
+  static const String _idContaCarlos = '2';
+  static const int _idBarbeiroCarlos = 1;
+
+  int _proximoIdUsuario = 3;
   int _proximoIdAgendamento = 100;
 
   MockAppRepository() {
@@ -89,7 +100,9 @@ class MockAppRepository extends AppRepository {
     _agendamentos.add(
       Agendamento(
         id: 1,
-        usuarioId: 0,
+        usuarioId: '0',
+        clienteNome: 'João (exemplo)',
+        clienteTelefone: '(12) 99999-1234',
         barbearia: barbearia,
         barbeiro: barbearia.barbeiros.first,
         servico: barbearia.servicos[2],
@@ -129,7 +142,7 @@ class MockAppRepository extends AppRepository {
       throw const RepositoryException('Este e-mail já está cadastrado.');
     }
     final usuario = Usuario(
-      id: _proximoIdUsuario++,
+      id: '${_proximoIdUsuario++}',
       nome: nome.trim(),
       email: emailLimpo,
       telefone: (telefone == null || telefone.trim().isEmpty) ? null : telefone.trim(),
@@ -177,33 +190,18 @@ class MockAppRepository extends AppRepository {
     Servico servico,
     DateTime data,
   ) {
-    final dia = DateTime(data.year, data.month, data.day);
-    if (!barbearia.diasAbertos.contains(dia.weekday)) return [];
-
-    final abre = dia.add(Duration(minutes: barbearia.abreMin));
-    final fecha = dia.add(Duration(minutes: barbearia.fechaMin));
-    final duracao = Duration(minutes: servico.duracaoMin);
-    final passo = const Duration(minutes: slotMinutos);
-    final agora = DateTime.now();
-
-    final ocupados = _agendamentos.where(
-      (a) =>
-          a.barbeiro.id == barbeiro.id &&
-          a.status == StatusAgendamento.agendado,
+    return calcularHorarios(
+      barbearia: barbearia,
+      servico: servico,
+      data: data,
+      ocupados: _agendamentos
+          .where(
+            (a) =>
+                a.barbeiro.id == barbeiro.id &&
+                a.status == StatusAgendamento.agendado,
+          )
+          .map((a) => (inicio: a.inicio, fim: a.fim)),
     );
-
-    final livres = <String>[];
-    for (var inicio = abre;
-        !inicio.add(duracao).isAfter(fecha);
-        inicio = inicio.add(passo)) {
-      if (!inicio.isAfter(agora)) continue;
-      final fim = inicio.add(duracao);
-      final conflito = ocupados.any(
-        (a) => inicio.isBefore(a.fim) && fim.isAfter(a.inicio),
-      );
-      if (!conflito) livres.add(formatarHora(inicio));
-    }
-    return livres;
   }
 
   @override
@@ -240,6 +238,8 @@ class MockAppRepository extends AppRepository {
     final agendamento = Agendamento(
       id: _proximoIdAgendamento++,
       usuarioId: usuario.id,
+      clienteNome: usuario.nome,
+      clienteTelefone: usuario.telefone,
       barbearia: barbearia,
       barbeiro: barbeiro,
       servico: servico,
@@ -261,11 +261,31 @@ class MockAppRepository extends AppRepository {
   }
 
   @override
+  Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!(_usuario?.ehBarbeiro ?? false)) return [];
+    return _agendamentos
+        .where(
+          (a) =>
+              a.barbeiro.id == _idBarbeiroCarlos &&
+              a.inicio.year == dia.year &&
+              a.inicio.month == dia.month &&
+              a.inicio.day == dia.day,
+        )
+        .toList()
+      ..sort((a, b) => a.inicio.compareTo(b.inicio));
+  }
+
+  @override
   Future<void> cancelar(int agendamentoId) async {
     await Future<void>.delayed(_latencia);
     final usuario = _usuario;
     final indice = _agendamentos.indexWhere(
-      (a) => a.id == agendamentoId && a.usuarioId == usuario?.id,
+      (a) =>
+          a.id == agendamentoId &&
+          (a.usuarioId == usuario?.id ||
+              ((usuario?.ehBarbeiro ?? false) &&
+                  a.barbeiro.id == _idBarbeiroCarlos)),
     );
     if (indice == -1 || !_agendamentos[indice].ehProximo) {
       throw const RepositoryException('Não foi possível cancelar este agendamento.');

@@ -1,6 +1,11 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/supabase_config.dart';
 import 'app_repository.dart';
 import 'mock_app_repository.dart';
+import 'supabase_app_repository.dart';
 
 /// Instância única usada pelas telas.
-/// Para ligar a uma API real, troque por outra implementação de [AppRepository].
-final AppRepository repository = MockAppRepository();
+final AppRepository repository = supabaseConfigurado
+    ? SupabaseAppRepository(Supabase.instance.client)
+    : MockAppRepository();

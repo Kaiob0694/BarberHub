@@ -25,7 +25,9 @@ class _BarbeariasPageState extends State<BarbeariasPage> {
   }
 
   void _buscar(String texto) {
-    setState(() => _futuro = repository.listarBarbearias(busca: texto));
+    setState(() {
+      _futuro = repository.listarBarbearias(busca: texto);
+    });
   }
 
   @override

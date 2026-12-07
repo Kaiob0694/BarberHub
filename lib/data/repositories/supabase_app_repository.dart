@@ -1,0 +1,298 @@
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/utils/formatters.dart';
+import '../../core/utils/horarios.dart';
+import '../models/agendamento.dart';
+import '../models/barbearia.dart';
+import '../models/barbeiro.dart';
+import '../models/servico.dart';
+import '../models/usuario.dart';
+import 'app_repository.dart';
+
+/// Implementação na nuvem. As regras de acesso ficam no banco
+/// (supabase/schema.sql).
+class SupabaseAppRepository extends AppRepository {
+  SupabaseAppRepository(this._db);
+
+  final SupabaseClient _db;
+  Usuario? _usuario;
+  int? _barbeiroId;
+  RealtimeChannel? _canal;
+
+  static const String _selectBarbearia =
+      '*, servicos(*), barbeiros(id, nome)';
+  static const String _selectAgendamento =
+      '*, barbearias($_selectBarbearia), barbeiros(id, nome)';
+
+  // ---------- Autenticação ----------
+  @override
+  Usuario? get usuarioAtual => _usuario;
+
+  /// Mantém a pessoa logada depois de fechar o app.
+  Future<void> restaurarSessao() async {
+    if (_db.auth.currentUser == null) return;
+    try {
+      await _carregarUsuario();
+    } catch (_) {
+      _usuario = null; // sem internet ou sessão vencida: mostra o login
+    }
+  }
+
+  Future<Usuario> _carregarUsuario() async {
+    final conta = _db.auth.currentUser!;
+    _barbeiroId = await _db.rpc('meu_barbeiro_id') as int?;
+    final dados = conta.userMetadata ?? {};
+    final usuario = Usuario(
+      id: conta.id,
+      nome: (dados['nome'] as String?) ?? conta.email ?? '',
+      email: conta.email ?? '',
+      telefone: dados['telefone'] as String?,
+      ehBarbeiro: _barbeiroId != null,
+    );
+    _usuario = usuario;
+    _ouvirMudancas();
+    notifyListeners();
+    return usuario;
+  }
+
+  /// Avisa as telas quando um agendamento é criado ou cancelado.
+  void _ouvirMudancas() {
+    if (_canal != null) return;
+    _canal = _db
+        .channel('agendamentos')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'agendamentos',
+          callback: (_) => notifyListeners(),
+        )
+        .subscribe();
+  }
+
+  /// Transforma qualquer falha em uma mensagem para o usuário.
+  Future<T> _tentar<T>(Future<T> Function() acao) async {
+    try {
+      return await acao();
+    } on RepositoryException {
+      rethrow;
+    } on AuthException catch (e) {
+      throw RepositoryException(switch (e.code) {
+        'invalid_credentials' => 'E-mail ou senha incorretos.',
+        'email_not_confirmed' => 'Confirme seu e-mail antes de entrar.',
+        'user_already_exists' => 'Este e-mail já está cadastrado.',
+        _ => 'Não foi possível autenticar: ${e.message}',
+      });
+    } on PostgrestException catch (e) {
+      // P0001 = mensagens que nós mesmos escrevemos nas funções do banco.
+      throw RepositoryException(
+        e.code == 'P0001' ? e.message : 'Erro no servidor. Tente novamente.',
+      );
+    } catch (_) {
+      throw const RepositoryException('Sem conexão. Verifique sua internet.');
+    }
+  }
+
+  @override
+  Future<Usuario> entrar(String email, String senha) => _tentar(() async {
+        await _db.auth.signInWithPassword(
+          email: email.trim().toLowerCase(),
+          password: senha,
+        );
+        return _carregarUsuario();
+      });
+
+  @override
+  Future<Usuario> cadastrar({
+    required String nome,
+    required String email,
+    String? telefone,
+    required String senha,
+  }) =>
+      _tentar(() async {
+        final resposta = await _db.auth.signUp(
+          email: email.trim().toLowerCase(),
+          password: senha,
+          data: {'nome': nome.trim(), 'telefone': telefone?.trim() ?? ''},
+        );
+        if (resposta.session == null) {
+          throw const RepositoryException(
+            'Enviamos um link para o seu e-mail. Confirme e depois entre.',
+          );
+        }
+        return _carregarUsuario();
+      });
+
+  @override
+  void sair() {
+    final canal = _canal;
+    if (canal != null) unawaited(_db.removeChannel(canal));
+    _canal = null;
+    _usuario = null;
+    _barbeiroId = null;
+    unawaited(_db.auth.signOut());
+    notifyListeners();
+  }
+
+  // ---------- Barbearias ----------
+  @override
+  Future<List<Barbearia>> listarBarbearias({String busca = ''}) =>
+      _tentar(() async {
+        final linhas = await _db
+            .from('barbearias')
+            .select(_selectBarbearia)
+            .order('nome', ascending: true);
+        final termo = busca.trim().toLowerCase();
+        return linhas
+            .map(_barbearia)
+            .where(
+              (b) =>
+                  termo.isEmpty ||
+                  b.nome.toLowerCase().contains(termo) ||
+                  b.cidade.toLowerCase().contains(termo) ||
+                  b.endereco.toLowerCase().contains(termo),
+            )
+            .toList();
+      });
+
+  // ---------- Agenda ----------
+  @override
+  Future<List<String>> horariosDisponiveis({
+    required Barbearia barbearia,
+    required Barbeiro barbeiro,
+    required Servico servico,
+    required DateTime data,
+  }) =>
+      _tentar(() async {
+        final linhas = await _db.rpc(
+          'horarios_ocupados',
+          params: {'p_barbeiro_id': barbeiro.id, 'p_dia': _dataSql(data)},
+        ) as List<dynamic>;
+        return calcularHorarios(
+          barbearia: barbearia,
+          servico: servico,
+          data: data,
+          ocupados: linhas.map(
+            (l) => (
+              inicio: DateTime.parse(l['inicio'] as String),
+              fim: DateTime.parse(l['fim'] as String),
+            ),
+          ),
+        );
+      });
+
+  @override
+  Future<Agendamento> agendar({
+    required Barbearia barbearia,
+    required Barbeiro barbeiro,
+    required Servico servico,
+    required DateTime data,
+    required String hora,
+  }) =>
+      _tentar(() async {
+        final id = await _db.rpc(
+          'agendar',
+          params: {
+            'p_barbeiro_id': barbeiro.id,
+            'p_servico_id': servico.id,
+            'p_inicio': '${_dataSql(data)}T$hora:00',
+          },
+        ) as int;
+        final linha = await _db
+            .from('agendamentos')
+            .select(_selectAgendamento)
+            .eq('id', id)
+            .single();
+        notifyListeners();
+        return _agendamento(linha);
+      });
+
+  @override
+  Future<List<Agendamento>> meusAgendamentos() => _tentar(() async {
+        final usuario = _usuario;
+        if (usuario == null) return <Agendamento>[];
+        final linhas = await _db
+            .from('agendamentos')
+            .select(_selectAgendamento)
+            .eq('cliente_id', usuario.id)
+            .order('inicio', ascending: true);
+        return linhas.map(_agendamento).toList();
+      });
+
+  @override
+  Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia) => _tentar(() async {
+        final barbeiroId = _barbeiroId;
+        if (barbeiroId == null) return <Agendamento>[];
+        final seguinte = DateTime(dia.year, dia.month, dia.day + 1);
+        final linhas = await _db
+            .from('agendamentos')
+            .select(_selectAgendamento)
+            .eq('barbeiro_id', barbeiroId)
+            .gte('inicio', _dataSql(dia))
+            .lt('inicio', _dataSql(seguinte))
+            .order('inicio', ascending: true);
+        return linhas.map(_agendamento).toList();
+      });
+
+  @override
+  Future<void> cancelar(int agendamentoId) => _tentar(() async {
+        await _db.rpc('cancelar_agendamento', params: {'p_id': agendamentoId});
+        notifyListeners();
+      });
+
+  // ---------- Conversão das linhas do banco ----------
+  static String _dataSql(DateTime d) =>
+      '${d.year}-${doisDigitos(d.month)}-${doisDigitos(d.day)}';
+
+  static Barbeiro _barbeiro(Map<String, dynamic> l) =>
+      Barbeiro(id: l['id'] as int, nome: l['nome'] as String);
+
+  static Barbearia _barbearia(Map<String, dynamic> l) => Barbearia(
+        id: l['id'] as int,
+        nome: l['nome'] as String,
+        descricao: l['descricao'] as String,
+        endereco: l['endereco'] as String,
+        cidade: l['cidade'] as String,
+        telefone: l['telefone'] as String,
+        abreMin: l['abre_min'] as int,
+        fechaMin: l['fecha_min'] as int,
+        diasAbertos: (l['dias_abertos'] as List).cast<int>().toSet(),
+        servicos: [
+          for (final s in l['servicos'] as List)
+            Servico(
+              id: s['id'] as int,
+              nome: s['nome'] as String,
+              duracaoMin: s['duracao_min'] as int,
+              preco: (s['preco'] as num).toDouble(),
+            ),
+        ],
+        barbeiros: [
+          for (final b in l['barbeiros'] as List)
+            _barbeiro(b as Map<String, dynamic>),
+        ],
+      );
+
+  static Agendamento _agendamento(Map<String, dynamic> l) {
+    final inicio = DateTime.parse(l['inicio'] as String);
+    final fim = DateTime.parse(l['fim'] as String);
+    return Agendamento(
+      id: l['id'] as int,
+      usuarioId: l['cliente_id'] as String,
+      clienteNome: l['cliente_nome'] as String,
+      clienteTelefone: l['cliente_telefone'] as String?,
+      barbearia: _barbearia(l['barbearias'] as Map<String, dynamic>),
+      barbeiro: _barbeiro(l['barbeiros'] as Map<String, dynamic>),
+      servico: Servico(
+        id: l['servico_id'] as int,
+        nome: l['servico_nome'] as String,
+        duracaoMin: fim.difference(inicio).inMinutes,
+        preco: (l['preco'] as num).toDouble(),
+      ),
+      inicio: inicio,
+      status: l['status'] == 'cancelado'
+          ? StatusAgendamento.cancelado
+          : StatusAgendamento.agendado,
+    );
+  }
+}

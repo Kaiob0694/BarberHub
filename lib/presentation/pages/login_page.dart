@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/supabase_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
@@ -7,7 +8,7 @@ import '../widgets/auth_layout.dart';
 import '../widgets/campo_icone.dart';
 import '../widgets/mensagem_erro.dart';
 import 'cadastro_page.dart';
-import 'home_shell.dart';
+import 'tela_inicial.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -40,7 +41,7 @@ class _LoginPageState extends State<LoginPage> {
       await repository.entrar(_email.text, _senha.text);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeShell()),
+        MaterialPageRoute(builder: (_) => telaInicial()),
       );
     } on RepositoryException catch (e) {
       if (!mounted) return;
@@ -118,12 +119,16 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Teste: demo@barbearia.com / 12345678',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.suave, fontSize: 12),
-            ),
+            if (!supabaseConfigurado) ...const [
+              SizedBox(height: 4),
+              Text(
+                'Modo demonstração (senha 12345678)\n'
+                'Cliente: demo@barbearia.com\n'
+                'Barbeiro: barbeiro@barbearia.com',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.suave, fontSize: 12),
+              ),
+            ],
           ],
         ),
       ),

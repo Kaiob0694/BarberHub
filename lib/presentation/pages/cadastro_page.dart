@@ -7,7 +7,7 @@ import '../state/abas.dart';
 import '../widgets/auth_layout.dart';
 import '../widgets/campo_icone.dart';
 import '../widgets/mensagem_erro.dart';
-import 'home_shell.dart';
+import 'tela_inicial.dart';
 
 class CadastroPage extends StatefulWidget {
   const CadastroPage({super.key});
@@ -52,7 +52,7 @@ class _CadastroPageState extends State<CadastroPage> {
       if (!mounted) return;
       abaAtual.value = 0;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomeShell()),
+        MaterialPageRoute(builder: (_) => telaInicial()),
         (route) => false,
       );
     } on RepositoryException catch (e) {
