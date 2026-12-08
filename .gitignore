@@ -49,3 +49,6 @@ app.*.map.json
 
 # Chaves do Supabase da sua máquina
 supabase.json
+
+# Dados do Firebase da sua máquina (notificações)
+firebase_app.json

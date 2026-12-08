@@ -1,0 +1,6 @@
+{
+  "FIREBASE_API_KEY": "cole aqui o current_key do google-services.json",
+  "FIREBASE_APP_ID": "cole aqui o mobilesdk_app_id",
+  "FIREBASE_SENDER_ID": "cole aqui o project_number",
+  "FIREBASE_PROJECT_ID": "cole aqui o project_id"
+}

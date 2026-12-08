@@ -309,6 +309,34 @@ class SupabaseAppRepository extends AppRepository {
         notifyListeners();
       });
 
+  // ---------- Avisos para o barbeiro ----------
+  @override
+  Future<void> registrarDispositivo(String token, String plataforma) =>
+      _tentar(() async {
+        await _db.rpc(
+          'registrar_dispositivo',
+          params: {'p_token': token, 'p_plataforma': plataforma},
+        );
+      });
+
+  @override
+  Future<void> removerDispositivo(String token) => _tentar(() async {
+        await _db.rpc('remover_dispositivo', params: {'p_token': token});
+      });
+
+  @override
+  Future<String?> meuWhatsapp() => _tentar(() async {
+        return await _db.rpc('meu_whatsapp') as String?;
+      });
+
+  @override
+  Future<String?> definirMeuWhatsapp(String numero) => _tentar(() async {
+        return await _db.rpc(
+          'definir_meu_whatsapp',
+          params: {'p_whatsapp': numero},
+        ) as String?;
+      });
+
   // ---------- Conversão das linhas do banco ----------
   static String _dataSql(DateTime d) =>
       '${d.year}-${doisDigitos(d.month)}-${doisDigitos(d.day)}';

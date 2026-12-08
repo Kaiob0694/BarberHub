@@ -1,4 +1,5 @@
 import '../../core/utils/horarios.dart';
+import '../../core/utils/whatsapp.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
@@ -364,5 +365,44 @@ class MockAppRepository extends AppRepository {
     }
     _agendamentos[indice].status = StatusAgendamento.cancelado;
     notifyListeners();
+  }
+
+  // ---------- Avisos para o barbeiro ----------
+  // No modo demonstração não há servidor: o número só fica na memória.
+  final Map<String, String> _whatsappDaConta = {};
+
+  @override
+  Future<void> registrarDispositivo(String token, String plataforma) async {}
+
+  @override
+  Future<void> removerDispositivo(String token) async {}
+
+  @override
+  Future<String?> meuWhatsapp() async {
+    final usuario = _usuario;
+    return usuario == null ? null : _whatsappDaConta[usuario.id];
+  }
+
+  @override
+  Future<String?> definirMeuWhatsapp(String numero) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final usuario = _usuario;
+    if (usuario == null || !usuario.ehBarbeiro) {
+      throw const RepositoryException(
+        'Só barbeiros podem cadastrar o WhatsApp de avisos.',
+      );
+    }
+    final normalizado = normalizarWhatsapp(numero);
+    if (normalizado == null) {
+      throw const RepositoryException(
+        'WhatsApp inválido. Informe o DDD e o número.',
+      );
+    }
+    if (normalizado.isEmpty) {
+      _whatsappDaConta.remove(usuario.id);
+      return null;
+    }
+    _whatsappDaConta[usuario.id] = normalizado;
+    return normalizado;
   }
 }
