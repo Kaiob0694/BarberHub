@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/repositories/repository_provider.dart';
 import '../state/abas.dart';
 import 'barbearias_page.dart';
+import 'cadastrar_barbearia_page.dart';
 import 'login_page.dart';
 import 'meus_agendamentos_page.dart';
 
@@ -45,6 +46,15 @@ class HomeShell extends StatelessWidget {
                     style: const TextStyle(color: AppColors.suave),
                   ),
                 ),
+              IconButton(
+                tooltip: 'Cadastrar minha barbearia',
+                icon: const Icon(Icons.add_business_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const CadastrarBarbeariaPage(),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Sair',
                 icon: const Icon(Icons.logout),

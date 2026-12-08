@@ -172,6 +172,24 @@ class MockAppRepository extends AppRepository {
     }).toList();
   }
 
+  @override
+  Future<void> cadastrarBarbearia({
+    required String nome,
+    required String endereco,
+    required String cidade,
+    required String telefone,
+    required int abreMin,
+    required int fechaMin,
+    required Set<int> dias,
+    required String servico,
+    required int duracaoMin,
+    required double preco,
+  }) async {
+    throw const RepositoryException(
+      'Cadastro de barbearia não funciona no modo demonstração.',
+    );
+  }
+
   // ---------- Agenda ----------
   @override
   Future<List<String>> horariosDisponiveis({

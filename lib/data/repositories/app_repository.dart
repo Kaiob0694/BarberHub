@@ -51,6 +51,20 @@ abstract class AppRepository extends ChangeNotifier {
 
   Future<List<Agendamento>> meusAgendamentos();
 
+  /// Cria a barbearia e transforma a conta logada no barbeiro dela.
+  Future<void> cadastrarBarbearia({
+    required String nome,
+    required String endereco,
+    required String cidade,
+    required String telefone,
+    required int abreMin,
+    required int fechaMin,
+    required Set<int> dias,
+    required String servico,
+    required int duracaoMin,
+    required double preco,
+  });
+
   /// Agendamentos do barbeiro logado em [dia], em ordem de horário.
   Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia);
 

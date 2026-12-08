@@ -156,6 +156,38 @@ class SupabaseAppRepository extends AppRepository {
             .toList();
       });
 
+  @override
+  Future<void> cadastrarBarbearia({
+    required String nome,
+    required String endereco,
+    required String cidade,
+    required String telefone,
+    required int abreMin,
+    required int fechaMin,
+    required Set<int> dias,
+    required String servico,
+    required int duracaoMin,
+    required double preco,
+  }) =>
+      _tentar(() async {
+        await _db.rpc(
+          'cadastrar_barbearia',
+          params: {
+            'p_nome': nome,
+            'p_endereco': endereco,
+            'p_cidade': cidade,
+            'p_telefone': telefone,
+            'p_abre_min': abreMin,
+            'p_fecha_min': fechaMin,
+            'p_dias': dias.toList(),
+            'p_servico': servico,
+            'p_duracao_min': duracaoMin,
+            'p_preco': preco,
+          },
+        );
+        await _carregarUsuario();
+      });
+
   // ---------- Agenda ----------
   @override
   Future<List<String>> horariosDisponiveis({
