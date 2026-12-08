@@ -74,4 +74,18 @@ abstract class AppRepository extends ChangeNotifier {
 
   /// Cancela um horário futuro (o próprio cliente ou o barbeiro).
   Future<void> cancelar(int agendamentoId);
+
+  // ---------- Avisos para o barbeiro ----------
+  /// Guarda o aparelho para receber a notificação de novo agendamento.
+  Future<void> registrarDispositivo(String token, String plataforma);
+
+  /// Esquece o aparelho (ao sair da conta).
+  Future<void> removerDispositivo(String token);
+
+  /// WhatsApp do barbeiro logado (só dígitos, com 55), ou null se não cadastrou.
+  Future<String?> meuWhatsapp();
+
+  /// Salva o WhatsApp onde o barbeiro recebe os avisos. Texto vazio apaga.
+  /// Devolve o número já normalizado (null se foi apagado).
+  Future<String?> definirMeuWhatsapp(String numero);
 }

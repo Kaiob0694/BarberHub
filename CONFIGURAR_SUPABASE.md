@@ -28,6 +28,10 @@ a barbearia e envia as fotos de uma vez. Para isso funcionar na nuvem:
 O barbeiro cria a conta no app; depois rode `supabase/ligar_barbeiro.sql` com o e-mail dele.
 Ele sai e entra de novo.
 
+## Avisos de novos agendamentos para o barbeiro
+Notificação no app e mensagem de WhatsApp para o barbeiro quando um cliente agenda:
+veja `CONFIGURAR_AVISOS.md`.
+
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.
 Barbeiro de teste: `barbeiro@barbearia.com` / `12345678`.
