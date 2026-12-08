@@ -9,7 +9,7 @@ import '../state/abas.dart';
 import '../widgets/mensagem_erro.dart';
 import '../widgets/opcao_chip.dart';
 import '../widgets/seletor_fotos.dart';
-import 'painel_barbeiro_page.dart';
+import 'barbeiro_shell.dart';
 
 /// Cadastro da barbearia. Aberto pela tela de login, ele cria também a conta
 /// do dono; se a pessoa já estiver logada, só pede os dados da barbearia.
@@ -117,8 +117,9 @@ class _CadastrarBarbeariaPageState extends State<CadastrarBarbeariaPage> {
         );
       }
       abaAtual.value = 0;
+      abaBarbeiro.value = 0;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const PainelBarbeiroPage()),
+        MaterialPageRoute(builder: (_) => const BarbeiroShell()),
         (route) => false,
       );
     } on RepositoryException catch (e) {

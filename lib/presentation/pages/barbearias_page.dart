@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/repositories/repository_provider.dart';
+import '../widgets/avatar_barbeiro.dart';
 import '../widgets/foto_barbearia.dart';
 import '../widgets/info_linha.dart';
 import 'barbearia_detalhe_page.dart';
@@ -189,6 +190,10 @@ class _BarbeariaCard extends StatelessWidget {
                       texto:
                           '${formatarMinutos(b.abreMin)} às ${formatarMinutos(b.fechaMin)}',
                     ),
+                    if (b.barbeiros.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _BarbeirosResumo(barbearia: b),
+                    ],
                     if (preco != null) ...[
                       const SizedBox(height: 8),
                       Text.rich(
@@ -214,6 +219,45 @@ class _BarbeariaCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Fotos de perfil dos barbeiros (até 4, sobrepostas) + quantos atendem.
+class _BarbeirosResumo extends StatelessWidget {
+  const _BarbeirosResumo({required this.barbearia});
+
+  final Barbearia barbearia;
+
+  @override
+  Widget build(BuildContext context) {
+    const tamanho = 30.0;
+    const avanco = 20.0;
+    final barbeiros = barbearia.barbeiros;
+    final mostrados = barbeiros.take(4).toList();
+    final total = barbeiros.length;
+
+    return Row(
+      children: [
+        SizedBox(
+          width: tamanho + (mostrados.length - 1) * avanco,
+          height: tamanho,
+          child: Stack(
+            children: [
+              for (var i = 0; i < mostrados.length; i++)
+                Positioned(
+                  left: i * avanco,
+                  child: AvatarBarbeiro(barbeiro: mostrados[i], tamanho: tamanho),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          total == 1 ? '1 barbeiro' : '$total barbeiros',
+          style: const TextStyle(color: AppColors.suave, fontSize: 13),
+        ),
+      ],
     );
   }
 }

@@ -8,6 +8,7 @@ import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
+import '../models/perfil_barbeiro.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 import 'app_repository.dart';
@@ -23,9 +24,9 @@ class SupabaseAppRepository extends AppRepository {
   RealtimeChannel? _canal;
 
   static const String _selectBarbearia =
-      '*, servicos(*), barbeiros(id, nome)';
+      '*, servicos(*), barbeiros(id, nome, foto_url)';
   static const String _selectAgendamento =
-      '*, barbearias($_selectBarbearia), barbeiros(id, nome)';
+      '*, barbearias($_selectBarbearia), barbeiros(id, nome, foto_url)';
 
   // ---------- Autenticação ----------
   @override
@@ -85,6 +86,10 @@ class SupabaseAppRepository extends AppRepository {
         'user_already_exists' => 'Este e-mail já está cadastrado.',
         _ => 'Não foi possível autenticar: ${e.message}',
       });
+    } on StorageException catch (_) {
+      throw const RepositoryException(
+        'Não foi possível enviar a foto. Use JPG, PNG ou WebP de até 5 MB.',
+      );
     } on PostgrestException catch (e) {
       // P0001 = mensagens que nós mesmos escrevemos nas funções do banco.
       throw RepositoryException(
@@ -328,6 +333,89 @@ class SupabaseAppRepository extends AppRepository {
         notifyListeners();
       });
 
+  // ---------- Perfil do barbeiro ----------
+  static const String _bucketFotoBarbeiro = 'barbeiros';
+
+  @override
+  Future<PerfilBarbeiro?> meuPerfilBarbeiro() => _tentar(() async {
+        final id = _barbeiroId;
+        if (id == null) return null;
+        final linhaBarbeiro = await _db
+            .from('barbeiros')
+            .select('id, nome, foto_url, barbearia_id')
+            .eq('id', id)
+            .single();
+        final linhaBarbearia = await _db
+            .from('barbearias')
+            .select(_selectBarbearia)
+            .eq('id', linhaBarbeiro['barbearia_id'] as int)
+            .single();
+        return PerfilBarbeiro(
+          barbeiro: _barbeiro(linhaBarbeiro),
+          barbearia: _barbearia(linhaBarbearia),
+        );
+      });
+
+  @override
+  Future<void> definirMinhaFoto(FotoUpload foto) => _tentar(() async {
+        final id = _barbeiroId;
+        if (id == null) {
+          throw const RepositoryException(
+            'Só barbeiros têm foto de perfil.',
+          );
+        }
+        final atual = await _db
+            .from('barbeiros')
+            .select('foto_url')
+            .eq('id', id)
+            .single();
+        final urlAntiga = atual['foto_url'] as String?;
+
+        // Nome novo a cada envio: evita a foto antiga ficar presa no cache.
+        final pasta = _db.storage.from(_bucketFotoBarbeiro);
+        final caminho =
+            '$id/${DateTime.now().millisecondsSinceEpoch}.${foto.extensao}';
+        await pasta.uploadBinary(
+          caminho,
+          foto.bytes,
+          fileOptions: FileOptions(contentType: foto.contentType),
+        );
+        await _db.rpc(
+          'definir_foto_barbeiro',
+          params: {'p_url': pasta.getPublicUrl(caminho)},
+        );
+        // Só 1 foto por barbeiro: apaga o arquivo da anterior.
+        await _apagarArquivoDaFoto(urlAntiga);
+        notifyListeners();
+      });
+
+  @override
+  Future<void> removerMinhaFoto() => _tentar(() async {
+        final id = _barbeiroId;
+        if (id == null) return;
+        final atual = await _db
+            .from('barbeiros')
+            .select('foto_url')
+            .eq('id', id)
+            .single();
+        await _db.rpc('definir_foto_barbeiro', params: {'p_url': null});
+        await _apagarArquivoDaFoto(atual['foto_url'] as String?);
+        notifyListeners();
+      });
+
+  /// Apaga do Storage o arquivo de uma foto antiga. Não lança erro: se falhar,
+  /// só sobra um arquivo solto, que não aparece mais para ninguém.
+  Future<void> _apagarArquivoDaFoto(String? url) async {
+    if (url == null) return;
+    const marcador = '/object/public/$_bucketFotoBarbeiro/';
+    final inicio = url.indexOf(marcador);
+    if (inicio == -1) return;
+    final caminho = Uri.decodeComponent(url.substring(inicio + marcador.length));
+    try {
+      await _db.storage.from(_bucketFotoBarbeiro).remove([caminho]);
+    } catch (_) {}
+  }
+
   // ---------- Avisos para o barbeiro ----------
   @override
   Future<void> registrarDispositivo(String token, String plataforma) =>
@@ -360,8 +448,11 @@ class SupabaseAppRepository extends AppRepository {
   static String _dataSql(DateTime d) =>
       '${d.year}-${doisDigitos(d.month)}-${doisDigitos(d.day)}';
 
-  static Barbeiro _barbeiro(Map<String, dynamic> l) =>
-      Barbeiro(id: l['id'] as int, nome: l['nome'] as String);
+  static Barbeiro _barbeiro(Map<String, dynamic> l) => Barbeiro(
+        id: l['id'] as int,
+        nome: l['nome'] as String,
+        fotoUrl: l['foto_url'] as String?,
+      );
 
   static Barbearia _barbearia(Map<String, dynamic> l) => Barbearia(
         id: l['id'] as int,

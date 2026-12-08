@@ -8,6 +8,7 @@ import '../../data/models/servico.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
 import '../state/abas.dart';
+import '../widgets/avatar_barbeiro.dart';
 import '../widgets/mensagem_erro.dart';
 import '../widgets/opcao_chip.dart';
 
@@ -269,6 +270,7 @@ class _AgendarPageState extends State<AgendarPage> {
               for (final barbeiro in b.barbeiros)
                 OpcaoChip(
                   texto: barbeiro.nome,
+                  avatar: AvatarBarbeiro(barbeiro: barbeiro, tamanho: 28),
                   selecionado: _barbeiro?.id == barbeiro.id,
                   aoSelecionar: () {
                     setState(() {

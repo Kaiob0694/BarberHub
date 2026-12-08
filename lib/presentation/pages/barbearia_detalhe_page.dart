@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/barbearia.dart';
+import '../widgets/avatar_barbeiro.dart';
 import '../widgets/foto_barbearia.dart';
 import '../widgets/info_linha.dart';
 import 'agendar_page.dart';
@@ -131,18 +132,38 @@ class BarbeariaDetalhePage extends StatelessWidget {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final barbeiro in b.barbeiros)
-                Chip(
-                  avatar: const Icon(Icons.person_outline, size: 18),
-                  label: Text(barbeiro.nome),
-                  backgroundColor: AppColors.superficie,
-                  side: const BorderSide(color: AppColors.borda),
-                ),
-            ],
+          SizedBox(
+            height: 112,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: b.barbeiros.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 16),
+              itemBuilder: (context, i) {
+                final barbeiro = b.barbeiros[i];
+                return SizedBox(
+                  width: 84,
+                  child: Column(
+                    children: [
+                      AvatarBarbeiro(
+                        barbeiro: barbeiro,
+                        tamanho: 72,
+                        aoTocar: barbeiro.temFoto
+                            ? () => ampliarFotoBarbeiro(context, barbeiro)
+                            : null,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        barbeiro.nome,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),

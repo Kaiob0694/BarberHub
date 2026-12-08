@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import '../../core/utils/horarios.dart';
 import '../../core/utils/whatsapp.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
+import '../models/perfil_barbeiro.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 import 'app_repository.dart';
@@ -41,6 +44,9 @@ class MockAppRepository extends AppRepository {
 
   /// Conta -> id do barbeiro dela (é o que o painel usa para achar a agenda).
   final Map<String, int> _barbeiroDaConta = {_idContaCarlos: _idBarbeiroCarlos};
+
+  /// Foto de perfil de cada barbeiro (id -> bytes). Só 1 por barbeiro.
+  final Map<int, Uint8List> _fotosBarbeiro = {};
 
   int _proximoIdUsuario = 3;
   int _proximoIdBarbearia = 3;
@@ -172,12 +178,70 @@ class MockAppRepository extends AppRepository {
   Future<List<Barbearia>> listarBarbearias({String busca = ''}) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final termo = busca.trim().toLowerCase();
-    if (termo.isEmpty) return List.of(_barbearias);
-    return _barbearias.where((b) {
-      return b.nome.toLowerCase().contains(termo) ||
-          b.cidade.toLowerCase().contains(termo) ||
-          b.endereco.toLowerCase().contains(termo);
-    }).toList();
+    return _barbearias
+        .where((b) {
+          return termo.isEmpty ||
+              b.nome.toLowerCase().contains(termo) ||
+              b.cidade.toLowerCase().contains(termo) ||
+              b.endereco.toLowerCase().contains(termo);
+        })
+        .map(_comFotosDosBarbeiros)
+        .toList();
+  }
+
+  Barbeiro _comFoto(Barbeiro b) => Barbeiro(
+        id: b.id,
+        nome: b.nome,
+        fotoUrl: b.fotoUrl,
+        fotoLocal: _fotosBarbeiro[b.id] ?? b.fotoLocal,
+      );
+
+  Barbearia _comFotosDosBarbeiros(Barbearia b) =>
+      b.comBarbeiros([for (final barbeiro in b.barbeiros) _comFoto(barbeiro)]);
+
+  // ---------- Perfil do barbeiro ----------
+  int? get _meuBarbeiroId {
+    final usuario = _usuario;
+    if (usuario == null || !usuario.ehBarbeiro) return null;
+    return _barbeiroDaConta[usuario.id];
+  }
+
+  @override
+  Future<PerfilBarbeiro?> meuPerfilBarbeiro() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final id = _meuBarbeiroId;
+    if (id == null) return null;
+    for (final barbearia in _barbearias) {
+      for (final barbeiro in barbearia.barbeiros) {
+        if (barbeiro.id == id) {
+          return PerfilBarbeiro(
+            barbeiro: _comFoto(barbeiro),
+            barbearia: _comFotosDosBarbeiros(barbearia),
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> definirMinhaFoto(FotoUpload foto) async {
+    await Future<void>.delayed(_latencia);
+    final id = _meuBarbeiroId;
+    if (id == null) {
+      throw const RepositoryException('Só barbeiros têm foto de perfil.');
+    }
+    _fotosBarbeiro[id] = foto.bytes; // substitui a anterior
+    notifyListeners();
+  }
+
+  @override
+  Future<void> removerMinhaFoto() async {
+    await Future<void>.delayed(_latencia);
+    final id = _meuBarbeiroId;
+    if (id == null) return;
+    _fotosBarbeiro.remove(id);
+    notifyListeners();
   }
 
   @override

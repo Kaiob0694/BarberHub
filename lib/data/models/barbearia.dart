@@ -45,6 +45,24 @@ class Barbearia {
 
   int get totalFotos => fotos.length + fotosLocais.length;
 
+  /// Mesma barbearia com outra lista de barbeiros (usado no modo demonstração
+  /// para refletir a foto de perfil que o barbeiro acabou de escolher).
+  Barbearia comBarbeiros(List<Barbeiro> novos) => Barbearia(
+        id: id,
+        nome: nome,
+        descricao: descricao,
+        endereco: endereco,
+        cidade: cidade,
+        telefone: telefone,
+        abreMin: abreMin,
+        fechaMin: fechaMin,
+        diasAbertos: diasAbertos,
+        servicos: servicos,
+        barbeiros: novos,
+        fotos: fotos,
+        fotosLocais: fotosLocais,
+      );
+
   double? get precoMinimo {
     if (servicos.isEmpty) return null;
     return servicos.map((s) => s.preco).reduce((a, b) => a < b ? a : b);

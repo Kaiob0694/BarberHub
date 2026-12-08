@@ -9,15 +9,22 @@ class OpcaoChip extends StatelessWidget {
     required this.texto,
     required this.selecionado,
     required this.aoSelecionar,
+    this.avatar,
   });
 
   final String texto;
   final bool selecionado;
   final VoidCallback aoSelecionar;
 
+  /// Imagem opcional à esquerda do texto (ex.: foto do barbeiro).
+  final Widget? avatar;
+
   @override
   Widget build(BuildContext context) {
     return ChoiceChip(
+      avatar: avatar,
+      avatarBoxConstraints:
+          avatar == null ? null : BoxConstraints.tight(const Size.square(28)),
       label: Text(texto),
       selected: selecionado,
       showCheckmark: false,

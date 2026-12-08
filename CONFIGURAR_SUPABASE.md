@@ -44,4 +44,5 @@ Edite as barbearias, serviços e barbeiros em **Table Editor**.
 ## Comando no terminal
 (rodar pelo banco de dados )
 $ flutter pub get
-flutter run -d chrome --dart-define-from-file=supabase.json
+flutter run -d chrome --dart-define-from-file=supabase.json (chrome)
+flutter run --dart-define-from-file=supabase.json (USB)

@@ -4,6 +4,7 @@ import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
+import '../models/perfil_barbeiro.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 
@@ -78,6 +79,17 @@ abstract class AppRepository extends ChangeNotifier {
 
   /// Cancela um horário futuro (o próprio cliente ou o barbeiro).
   Future<void> cancelar(int agendamentoId);
+
+  // ---------- Perfil do barbeiro ----------
+  /// Barbeiro logado e a barbearia dele (null se a conta não for de barbeiro).
+  Future<PerfilBarbeiro?> meuPerfilBarbeiro();
+
+  /// Define a foto de perfil do barbeiro logado. Só existe UMA foto por
+  /// barbeiro: a nova substitui a anterior.
+  Future<void> definirMinhaFoto(FotoUpload foto);
+
+  /// Apaga a foto de perfil do barbeiro logado.
+  Future<void> removerMinhaFoto();
 
   // ---------- Avisos para o barbeiro ----------
   /// Guarda o aparelho para receber a notificação de novo agendamento.

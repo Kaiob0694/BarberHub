@@ -9,7 +9,6 @@ import '../../data/repositories/repository_provider.dart';
 import '../widgets/calendario_mes.dart';
 import '../widgets/mensagem_erro.dart';
 import 'dia_agenda_page.dart';
-import 'login_page.dart';
 
 /// Painel do barbeiro: calendário do mês com os dias que têm clientes marcados.
 /// Tocar em um dia abre os agendamentos dele.
@@ -142,18 +141,6 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
     );
   }
 
-  Future<void> _sair() async {
-    repository.removeListener(_carregar);
-    // Ainda logado: o banco esquece este aparelho e para de mandar avisos para cá.
-    await AvisosPush.parar();
-    repository.sair();
-    if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginPage()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final marcados = _marcados;
@@ -172,11 +159,6 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
             tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
             onPressed: _carregar,
-          ),
-          IconButton(
-            tooltip: 'Sair',
-            icon: const Icon(Icons.logout),
-            onPressed: _sair,
           ),
         ],
       ),
