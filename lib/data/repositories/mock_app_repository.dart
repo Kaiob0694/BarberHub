@@ -350,6 +350,24 @@ class MockAppRepository extends AppRepository {
   }
 
   @override
+  Future<Map<int, int>> diasAgendados(DateTime mes) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final usuario = _usuario;
+    final barbeiroId = usuario == null ? null : _barbeiroDaConta[usuario.id];
+    if (!(usuario?.ehBarbeiro ?? false) || barbeiroId == null) return {};
+    final dias = <int, int>{};
+    for (final a in _agendamentos) {
+      if (a.barbeiro.id == barbeiroId &&
+          a.status == StatusAgendamento.agendado &&
+          a.inicio.year == mes.year &&
+          a.inicio.month == mes.month) {
+        dias[a.inicio.day] = (dias[a.inicio.day] ?? 0) + 1;
+      }
+    }
+    return dias;
+  }
+
+  @override
   Future<void> cancelar(int agendamentoId) async {
     await Future<void>.delayed(_latencia);
     final usuario = _usuario;

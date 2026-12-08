@@ -304,6 +304,25 @@ class SupabaseAppRepository extends AppRepository {
       });
 
   @override
+  Future<Map<int, int>> diasAgendados(DateTime mes) => _tentar(() async {
+        final barbeiroId = _barbeiroId;
+        if (barbeiroId == null) return <int, int>{};
+        final linhas = await _db
+            .from('agendamentos')
+            .select('inicio')
+            .eq('barbeiro_id', barbeiroId)
+            .neq('status', 'cancelado')
+            .gte('inicio', _dataSql(DateTime(mes.year, mes.month)))
+            .lt('inicio', _dataSql(DateTime(mes.year, mes.month + 1)));
+        final dias = <int, int>{};
+        for (final l in linhas) {
+          final dia = DateTime.parse(l['inicio'] as String).day;
+          dias[dia] = (dias[dia] ?? 0) + 1;
+        }
+        return dias;
+      });
+
+  @override
   Future<void> cancelar(int agendamentoId) => _tentar(() async {
         await _db.rpc('cancelar_agendamento', params: {'p_id': agendamentoId});
         notifyListeners();

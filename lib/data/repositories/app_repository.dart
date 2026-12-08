@@ -72,6 +72,10 @@ abstract class AppRepository extends ChangeNotifier {
   /// Agendamentos do barbeiro logado em [dia], em ordem de horário.
   Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia);
 
+  /// Quantos agendamentos ativos o barbeiro logado tem em cada dia do mês de
+  /// [mes] (a chave é o dia do mês; dias sem ninguém ficam de fora).
+  Future<Map<int, int>> diasAgendados(DateTime mes);
+
   /// Cancela um horário futuro (o próprio cliente ou o barbeiro).
   Future<void> cancelar(int agendamentoId);
 

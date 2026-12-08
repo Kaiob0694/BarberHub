@@ -3,15 +3,16 @@ import 'package:flutter/services.dart';
 
 import '../../core/avisos_push.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/formatters.dart';
 import '../../core/utils/whatsapp.dart';
-import '../../data/models/agendamento.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
+import '../widgets/calendario_mes.dart';
 import '../widgets/mensagem_erro.dart';
+import 'dia_agenda_page.dart';
 import 'login_page.dart';
 
-/// Painel do barbeiro: a agenda de um dia, atualizada em tempo real.
+/// Painel do barbeiro: calendário do mês com os dias que têm clientes marcados.
+/// Tocar em um dia abre os agendamentos dele.
 class PainelBarbeiroPage extends StatefulWidget {
   const PainelBarbeiroPage({super.key});
 
@@ -20,8 +21,10 @@ class PainelBarbeiroPage extends StatefulWidget {
 }
 
 class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
-  late DateTime _dia = _hoje();
-  List<Agendamento>? _agenda;
+  late DateTime _mes = _mesAtual();
+
+  /// Dia do mês -> quantos clientes marcados (cancelados não contam).
+  Map<int, int>? _marcados;
   String? _erro;
   int _requisicao = 0;
 
@@ -30,9 +33,9 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   bool _whatsappCarregado = false;
   StatusPush _statusPush = StatusPush.indisponivel;
 
-  static DateTime _hoje() {
+  static DateTime _mesAtual() {
     final agora = DateTime.now();
-    return DateTime(agora.year, agora.month, agora.day);
+    return DateTime(agora.year, agora.month);
   }
 
   @override
@@ -109,28 +112,34 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
     if (!mounted) return;
     final minhaRequisicao = ++_requisicao;
     try {
-      final agenda = await repository.agendaDoBarbeiro(_dia);
+      final marcados = await repository.diasAgendados(_mes);
       if (!mounted || minhaRequisicao != _requisicao) return;
       setState(() {
-        _agenda = agenda;
+        _marcados = marcados;
         _erro = null;
       });
     } on RepositoryException catch (e) {
       if (!mounted || minhaRequisicao != _requisicao) return;
       setState(() {
-        _agenda ??= [];
+        _marcados ??= {};
         _erro = e.mensagem;
       });
     }
   }
 
-  void _irPara(DateTime dia) {
+  void _irParaMes(DateTime mes) {
     setState(() {
-      _dia = dia;
-      _agenda = null;
+      _mes = mes;
+      _marcados = null;
       _erro = null;
     });
     _carregar();
+  }
+
+  void _abrirDia(DateTime dia) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => DiaAgendaPage(dia: dia)),
+    );
   }
 
   Future<void> _sair() async {
@@ -145,40 +154,10 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
     );
   }
 
-  Future<void> _cancelar(Agendamento a) async {
-    final confirmou = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancelar horário?'),
-        content: Text(
-          '${a.clienteNome}, ${a.servico.nome} às ${formatarHora(a.inicio)}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Voltar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Cancelar horário'),
-          ),
-        ],
-      ),
-    );
-    if (confirmou != true || !mounted) return;
-
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await repository.cancelar(a.id);
-      messenger.showSnackBar(const SnackBar(content: Text('Horário cancelado.')));
-    } on RepositoryException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.mensagem)));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final agenda = _agenda;
+    final marcados = _marcados;
+    final total = marcados?.values.fold<int>(0, (soma, n) => soma + n);
 
     return Scaffold(
       appBar: AppBar(
@@ -204,94 +183,39 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: Column(
-            children: [
-              _seletorDeDia(),
-              Expanded(
-                child: agenda == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : RefreshIndicator(
-                        onRefresh: _carregar,
-                        child: _conteudo(agenda),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _seletorDeDia() {
-    final ehHoje = _dia == _hoje();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Dia anterior',
-            icon: const Icon(Icons.chevron_left),
-            onPressed: () =>
-                _irPara(DateTime(_dia.year, _dia.month, _dia.day - 1)),
-          ),
-          Expanded(
-            child: TextButton(
-              onPressed: ehHoje ? null : () => _irPara(_hoje()),
-              child: Text(
-                '${ehHoje ? 'Hoje' : nomeDiaSemana(_dia.weekday)} · '
-                '${formatarData(_dia)}',
-                style: const TextStyle(
-                  color: AppColors.texto,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
+          child: RefreshIndicator(
+            onRefresh: _carregar,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_erro != null) MensagemErro(_erro!),
+                if (_whatsappCarregado && _whatsapp == null)
+                  _lembreteWhatsapp(),
+                CalendarioMes(
+                  mes: _mes,
+                  marcados: marcados ?? const {},
+                  aoMudarMes: _irParaMes,
+                  aoTocarDia: _abrirDia,
                 ),
-              ),
+                const SizedBox(height: 16),
+                if (total == null)
+                  const Center(child: CircularProgressIndicator())
+                else if (_erro == null)
+                  Text(
+                    switch (total) {
+                      0 => 'Nenhum agendamento neste mês.',
+                      1 => '1 agendamento neste mês.',
+                      _ => '$total agendamentos neste mês.',
+                    },
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.suave),
+                  ),
+              ],
             ),
           ),
-          IconButton(
-            tooltip: 'Próximo dia',
-            icon: const Icon(Icons.chevron_right),
-            onPressed: () =>
-                _irPara(DateTime(_dia.year, _dia.month, _dia.day + 1)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _conteudo(List<Agendamento> agenda) {
-    final ativos =
-        agenda.where((a) => a.status == StatusAgendamento.agendado).toList();
-    final total = ativos.fold<double>(0, (soma, a) => soma + a.preco);
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (_erro != null) MensagemErro(_erro!),
-        if (_whatsappCarregado && _whatsapp == null) _lembreteWhatsapp(),
-        Row(
-          children: [
-            _resumo('Agendamentos', '${ativos.length}'),
-            const SizedBox(width: 10),
-            _resumo('Cancelados', '${agenda.length - ativos.length}'),
-            const SizedBox(width: 10),
-            _resumo('Previsto', formatarPreco(total)),
-          ],
         ),
-        const SizedBox(height: 16),
-        if (agenda.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: Text(
-              'Nenhum agendamento neste dia.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.suave),
-            ),
-          )
-        else
-          for (final a in agenda) _item(a),
-      ],
+      ),
     );
   }
 
@@ -315,104 +239,6 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
             ),
           ),
           TextButton(onPressed: _abrirAvisos, child: const Text('Cadastrar')),
-        ],
-      ),
-    );
-  }
-
-  Widget _resumo(String titulo, String valor) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.superficie,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.borda),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              titulo,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.suave, fontSize: 12),
-            ),
-            const SizedBox(height: 4),
-            FittedBox(
-              child: Text(
-                valor,
-                style: const TextStyle(
-                  color: AppColors.destaque,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _item(Agendamento a) {
-    final cancelado = a.status == StatusAgendamento.cancelado;
-    final telefone = a.clienteTelefone;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.superficie,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borda),
-      ),
-      child: Row(
-        children: [
-          Column(
-            children: [
-              Text(
-                formatarHora(a.inicio),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              Text(
-                formatarHora(a.fim),
-                style: const TextStyle(color: AppColors.suave, fontSize: 12),
-              ),
-            ],
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  a.clienteNome,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  '${a.servico.nome} · ${formatarPreco(a.preco)}',
-                  style: const TextStyle(color: AppColors.suave, fontSize: 13),
-                ),
-                if (telefone != null)
-                  SelectableText(
-                    telefone,
-                    style: const TextStyle(color: AppColors.suave, fontSize: 13),
-                  ),
-              ],
-            ),
-          ),
-          if (cancelado)
-            const Text(
-              'Cancelado',
-              style: TextStyle(color: Color(0xFFF3A89D), fontSize: 12),
-            )
-          else if (a.ehProximo)
-            IconButton(
-              tooltip: 'Cancelar horário',
-              icon: const Icon(Icons.close, color: AppColors.erro),
-              onPressed: () => _cancelar(a),
-            ),
         ],
       ),
     );
