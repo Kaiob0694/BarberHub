@@ -2,6 +2,7 @@ import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
+import '../models/foto_upload.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 import 'app_repository.dart';
@@ -37,7 +38,13 @@ class MockAppRepository extends AppRepository {
   static const String _idContaCarlos = '2';
   static const int _idBarbeiroCarlos = 1;
 
+  /// Conta -> id do barbeiro dela (é o que o painel usa para achar a agenda).
+  final Map<String, int> _barbeiroDaConta = {_idContaCarlos: _idBarbeiroCarlos};
+
   int _proximoIdUsuario = 3;
+  int _proximoIdBarbearia = 3;
+  int _proximoIdBarbeiro = 5;
+  int _proximoIdServico = 7;
   int _proximoIdAgendamento = 100;
 
   MockAppRepository() {
@@ -173,7 +180,7 @@ class MockAppRepository extends AppRepository {
   }
 
   @override
-  Future<void> cadastrarBarbearia({
+  Future<int> cadastrarBarbearia({
     required String nome,
     required String endereco,
     required String cidade,
@@ -184,10 +191,55 @@ class MockAppRepository extends AppRepository {
     required String servico,
     required int duracaoMin,
     required double preco,
+    List<FotoUpload> fotos = const [],
   }) async {
-    throw const RepositoryException(
-      'Cadastro de barbearia não funciona no modo demonstração.',
+    await Future<void>.delayed(_latencia);
+    final usuario = _usuario;
+    if (usuario == null) {
+      throw const RepositoryException('Faça login para cadastrar.');
+    }
+    if (usuario.ehBarbeiro) {
+      throw const RepositoryException('Esta conta já é de um barbeiro.');
+    }
+
+    final barbeiro = Barbeiro(id: _proximoIdBarbeiro++, nome: usuario.nome);
+    _barbearias.add(
+      Barbearia(
+        id: _proximoIdBarbearia++,
+        nome: nome.trim(),
+        descricao: '',
+        endereco: endereco.trim(),
+        cidade: cidade.trim(),
+        telefone: telefone.trim(),
+        abreMin: abreMin,
+        fechaMin: fechaMin,
+        diasAbertos: Set.of(dias),
+        servicos: [
+          Servico(
+            id: _proximoIdServico++,
+            nome: servico.trim(),
+            duracaoMin: duracaoMin,
+            preco: preco,
+          ),
+        ],
+        barbeiros: [barbeiro],
+        fotosLocais: [for (final f in fotos) f.bytes],
+      ),
     );
+
+    final promovido = Usuario(
+      id: usuario.id,
+      nome: usuario.nome,
+      email: usuario.email,
+      telefone: usuario.telefone,
+      ehBarbeiro: true,
+    );
+    final indice = _contas.indexWhere((c) => c.usuario.id == usuario.id);
+    if (indice != -1) _contas[indice] = _Conta(promovido, _contas[indice].senha);
+    _barbeiroDaConta[usuario.id] = barbeiro.id;
+    _usuario = promovido;
+    notifyListeners();
+    return fotos.length;
   }
 
   // ---------- Agenda ----------
@@ -281,11 +333,13 @@ class MockAppRepository extends AppRepository {
   @override
   Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
-    if (!(_usuario?.ehBarbeiro ?? false)) return [];
+    final usuario = _usuario;
+    final barbeiroId = usuario == null ? null : _barbeiroDaConta[usuario.id];
+    if (!(usuario?.ehBarbeiro ?? false) || barbeiroId == null) return [];
     return _agendamentos
         .where(
           (a) =>
-              a.barbeiro.id == _idBarbeiroCarlos &&
+              a.barbeiro.id == barbeiroId &&
               a.inicio.year == dia.year &&
               a.inicio.month == dia.month &&
               a.inicio.day == dia.day,
@@ -303,7 +357,7 @@ class MockAppRepository extends AppRepository {
           a.id == agendamentoId &&
           (a.usuarioId == usuario?.id ||
               ((usuario?.ehBarbeiro ?? false) &&
-                  a.barbeiro.id == _idBarbeiroCarlos)),
+                  a.barbeiro.id == _barbeiroDaConta[usuario?.id])),
     );
     if (indice == -1 || !_agendamentos[indice].ehProximo) {
       throw const RepositoryException('Não foi possível cancelar este agendamento.');

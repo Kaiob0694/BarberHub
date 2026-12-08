@@ -14,6 +14,16 @@
 
    Para gerar o APK: `flutter build apk --dart-define-from-file=supabase.json`
 
+## Cadastro de barbearia e fotos
+Na tela de login há o botão **Cadastrar minha barbearia**: ele cria a conta do dono,
+a barbearia e envia as fotos de uma vez. Para isso funcionar na nuvem:
+
+1. No **SQL Editor**, rode também `supabase/cadastrar_barbearia.sql` e depois
+   `supabase/fotos_barbearia.sql` (cria a coluna de fotos e o bucket `barbearias`).
+2. Em **Authentication**, deixe **Confirm email** desligado enquanto testa. Com ele ligado
+   o app não consegue entrar logo após criar a conta, e o cadastro da barbearia não termina.
+3. Rode `flutter pub get` (novo pacote `image_picker`).
+
 ## Liberar o painel para um barbeiro
 O barbeiro cria a conta no app; depois rode `supabase/ligar_barbeiro.sql` com o e-mail dele.
 Ele sai e entra de novo.

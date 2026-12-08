@@ -37,6 +37,7 @@ dependencies:
 
   # Banco de dados na nuvem, login e tempo real.
   supabase_flutter: ^2.18.3
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

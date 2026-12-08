@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
+import '../models/foto_upload.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 
@@ -52,7 +53,9 @@ abstract class AppRepository extends ChangeNotifier {
   Future<List<Agendamento>> meusAgendamentos();
 
   /// Cria a barbearia e transforma a conta logada no barbeiro dela.
-  Future<void> cadastrarBarbearia({
+  /// Devolve quantas [fotos] foram salvas (a barbearia é criada mesmo que
+  /// alguma foto falhe, então confira o número devolvido).
+  Future<int> cadastrarBarbearia({
     required String nome,
     required String endereco,
     required String cidade,
@@ -63,6 +66,7 @@ abstract class AppRepository extends ChangeNotifier {
     required String servico,
     required int duracaoMin,
     required double preco,
+    List<FotoUpload> fotos = const [],
   });
 
   /// Agendamentos do barbeiro logado em [dia], em ordem de horário.

@@ -7,6 +7,7 @@ import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
+import '../models/foto_upload.dart';
 import '../models/servico.dart';
 import '../models/usuario.dart';
 import 'app_repository.dart';
@@ -156,8 +157,10 @@ class SupabaseAppRepository extends AppRepository {
             .toList();
       });
 
+  static const String _bucketFotos = 'barbearias';
+
   @override
-  Future<void> cadastrarBarbearia({
+  Future<int> cadastrarBarbearia({
     required String nome,
     required String endereco,
     required String cidade,
@@ -168,6 +171,7 @@ class SupabaseAppRepository extends AppRepository {
     required String servico,
     required int duracaoMin,
     required double preco,
+    List<FotoUpload> fotos = const [],
   }) =>
       _tentar(() async {
         await _db.rpc(
@@ -186,7 +190,39 @@ class SupabaseAppRepository extends AppRepository {
           },
         );
         await _carregarUsuario();
+        if (fotos.isEmpty) return 0;
+        return _enviarFotos(fotos);
       });
+
+  /// Envia as fotos para o Storage e grava os endereços na barbearia.
+  /// Nunca lança erro: a barbearia já existe, então só devolve quantas deram certo.
+  Future<int> _enviarFotos(List<FotoUpload> fotos) async {
+    try {
+      final barbeariaId = await _db.rpc('minha_barbearia_id') as int;
+      final pasta = _db.storage.from(_bucketFotos);
+      final agora = DateTime.now().millisecondsSinceEpoch;
+      final urls = <String>[];
+      for (var i = 0; i < fotos.length; i++) {
+        final foto = fotos[i];
+        final caminho = '$barbeariaId/${agora}_$i.${foto.extensao}';
+        try {
+          await pasta.uploadBinary(
+            caminho,
+            foto.bytes,
+            fileOptions: FileOptions(contentType: foto.contentType),
+          );
+          urls.add(pasta.getPublicUrl(caminho));
+        } catch (_) {
+          // pula esta foto e tenta as próximas
+        }
+      }
+      if (urls.isEmpty) return 0;
+      await _db.rpc('definir_fotos_barbearia', params: {'p_urls': urls});
+      return urls.length;
+    } catch (_) {
+      return 0;
+    }
+  }
 
   // ---------- Agenda ----------
   @override
@@ -303,6 +339,7 @@ class SupabaseAppRepository extends AppRepository {
           for (final b in l['barbeiros'] as List)
             _barbeiro(b as Map<String, dynamic>),
         ],
+        fotos: ((l['fotos'] as List?) ?? const []).cast<String>(),
       );
 
   static Agendamento _agendamento(Map<String, dynamic> l) {

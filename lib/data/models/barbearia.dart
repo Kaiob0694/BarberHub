@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'barbeiro.dart';
 import 'servico.dart';
 
@@ -19,6 +21,12 @@ class Barbearia {
   final List<Servico> servicos;
   final List<Barbeiro> barbeiros;
 
+  /// Endereços (URLs) das fotos guardadas na nuvem. A primeira é a capa.
+  final List<String> fotos;
+
+  /// Fotos em memória (só no modo demonstração, onde não há nuvem).
+  final List<Uint8List> fotosLocais;
+
   const Barbearia({
     required this.id,
     required this.nome,
@@ -31,7 +39,11 @@ class Barbearia {
     required this.diasAbertos,
     required this.servicos,
     required this.barbeiros,
+    this.fotos = const [],
+    this.fotosLocais = const [],
   });
+
+  int get totalFotos => fotos.length + fotosLocais.length;
 
   double? get precoMinimo {
     if (servicos.isEmpty) return null;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/barbearia.dart';
+import '../widgets/foto_barbearia.dart';
 import '../widgets/info_linha.dart';
 import 'agendar_page.dart';
 
@@ -22,15 +23,43 @@ class BarbeariaDetalhePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (b.totalFotos > 0) ...[
+            SizedBox(
+              height: 200,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: b.totalFotos,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, i) => GestureDetector(
+                  onTap: () => ampliarFoto(context, b, i),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: Image(
+                        image: imagemDaFoto(b, i),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            InicialBarbearia(nome: b.nome),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           Text(
             b.nome,
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
-          const SizedBox(height: 8),
-          Text(
-            b.descricao,
-            style: const TextStyle(color: Color(0xFFC4C4CC), height: 1.4),
-          ),
+          if (b.descricao.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              b.descricao,
+              style: const TextStyle(color: Color(0xFFC4C4CC), height: 1.4),
+            ),
+          ],
           const SizedBox(height: 10),
           InfoLinha(icone: Icons.place_outlined, texto: '${b.endereco} · ${b.cidade}'),
           InfoLinha(

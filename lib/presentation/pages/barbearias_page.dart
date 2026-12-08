@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/repositories/repository_provider.dart';
+import '../widgets/foto_barbearia.dart';
 import '../widgets/info_linha.dart';
 import 'barbearia_detalhe_page.dart';
 
@@ -126,25 +127,48 @@ class _BarbeariaCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                height: 110,
+              SizedBox(
+                height: 140,
                 width: double.infinity,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF2A2112), AppColors.superficie],
-                  ),
-                ),
-                child: Text(
-                  b.nome.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    color: AppColors.destaque,
-                    fontSize: 44,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                child: b.totalFotos == 0
+                    ? InicialBarbearia(nome: b.nome)
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image(
+                            image: imagemDaFoto(b, 0),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                InicialBarbearia(nome: b.nome),
+                          ),
+                          if (b.totalFotos > 1)
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black54,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.photo_library_outlined, size: 14),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${b.totalFotos}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
               ),
               Padding(
                 padding: const EdgeInsets.all(16),

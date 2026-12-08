@@ -7,6 +7,7 @@ import '../../data/repositories/repository_provider.dart';
 import '../widgets/auth_layout.dart';
 import '../widgets/campo_icone.dart';
 import '../widgets/mensagem_erro.dart';
+import 'cadastrar_barbearia_page.dart';
 import 'cadastro_page.dart';
 import 'tela_inicial.dart';
 
@@ -118,6 +119,27 @@ class _LoginPageState extends State<LoginPage> {
                   child: const Text('Cadastre-se'),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            const Divider(color: AppColors.borda),
+            const SizedBox(height: 10),
+            const Text(
+              'Tem uma barbearia? Apareça para novos clientes.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.suave),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const CadastrarBarbeariaPage(),
+                ),
+              ),
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('Cadastrar minha barbearia'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
             ),
             if (!supabaseConfigurado) ...const [
               SizedBox(height: 4),
