@@ -359,7 +359,9 @@ class MockAppRepository extends AppRepository {
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     final podeIgnorar = _agendamentos.any(
-      (a) => a.id == ignorarAgendamentoId && a.usuarioId == _usuario?.id,
+      (a) => a.id == ignorarAgendamentoId &&
+          (a.usuarioId == _usuario?.id ||
+              a.barbearia.id == _usuario?.barbeariaRecepcaoId),
     );
     return _calcularHorarios(
       barbearia,
@@ -458,6 +460,12 @@ class MockAppRepository extends AppRepository {
     }
 
     final atual = _agendamentos[indice];
+    if (atual.barbeiro.id != agendamento.barbeiro.id ||
+        atual.servico.id != agendamento.servico.id) {
+      throw const RepositoryException(
+        'Este agendamento mudou. Consulte o horário atualizado.',
+      );
+    }
     final livres = _calcularHorarios(
       atual.barbearia,
       atual.barbeiro,
@@ -620,6 +628,81 @@ class MockAppRepository extends AppRepository {
     for (final id in ids)
       if (_expedientes.containsKey(id)) id: _expedientes[id]!,
   };
+
+  @override
+  Future<void> salvarAgendamentoRecepcao({
+    required int barbeiroId,
+    required int servicoId,
+    required DateTime data,
+    required String hora,
+    String? clienteEmail,
+    Agendamento? original,
+  }) async {
+    await Future<void>.delayed(_latencia);
+    final unidade = await barbeariaDaRecepcao();
+    final barbeiro = unidade.barbeiros.where((b) => b.id == barbeiroId).firstOrNull;
+    final servico = unidade.servicos.where((s) => s.id == servicoId).firstOrNull;
+    if (barbeiro == null || servico == null) {
+      throw const RepositoryException(
+        'Escolha um barbeiro e um serviço da sua unidade.',
+      );
+    }
+
+    final indice = _agendamentos.indexWhere(
+      (a) => a.id == original?.id && a.barbearia.id == unidade.id,
+    );
+    final atual = indice < 0 ? null : _agendamentos[indice];
+    final cliente = _contas.where(
+      (c) => c.usuario.email.toLowerCase() == clienteEmail?.trim().toLowerCase(),
+    ).firstOrNull?.usuario;
+    if (original == null && cliente == null) {
+      throw const RepositoryException('Nenhum cliente cadastrado com esse e-mail.');
+    }
+    if (original != null && (atual == null || !atual.ehProximo)) {
+      throw const RepositoryException('Não foi possível reagendar este horário.');
+    }
+
+    final servicoReserva = atual?.servico.id == servicoId ? atual!.servico : servico;
+    final livres = _calcularHorarios(unidade, barbeiro, servicoReserva, data,
+        ignorarId: atual?.id);
+    if (!livres.contains(hora)) {
+      throw const RepositoryException(
+        'Esse horário não está mais disponível. Escolha outro.',
+      );
+    }
+
+    final inicio = _inicioDoHorario(data, hora);
+    if (inicio.isAfter(DateTime.now().add(const Duration(days: 60)))) {
+      throw const RepositoryException('Escolha um horário futuro nos próximos 60 dias.');
+    }
+    if (atual != null && original != null) {
+      if (atual.inicio == inicio && atual.barbeiro.id == barbeiroId &&
+          atual.servico.id == servicoId) return;
+      if (atual.inicio != original.inicio ||
+          atual.barbeiro.id != original.barbeiro.id ||
+          atual.servico.id != original.servico.id) {
+        throw const RepositoryException('Este agendamento mudou. Consulte a agenda atualizada.');
+      }
+    }
+
+    final reserva = Agendamento(
+      id: atual?.id ?? _proximoIdAgendamento++,
+      usuarioId: atual?.usuarioId ?? cliente!.id,
+      clienteNome: atual?.clienteNome ?? cliente!.nome,
+      clienteTelefone: atual == null ? cliente!.telefone : atual.clienteTelefone,
+      barbearia: unidade,
+      barbeiro: barbeiro,
+      servico: servicoReserva,
+      inicio: inicio,
+      criadoEm: atual?.criadoEm,
+    );
+    if (atual == null) {
+      _agendamentos.add(reserva);
+    } else {
+      _agendamentos[indice] = reserva;
+    }
+    notifyListeners();
+  }
 
   @override
   Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos) async {

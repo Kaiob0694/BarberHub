@@ -11,6 +11,7 @@ import '../../data/repositories/repository_provider.dart';
 import '../widgets/avatar_barbeiro.dart';
 import '../widgets/editar_expediente_dialog.dart';
 import '../widgets/mensagem_erro.dart';
+import 'agendar_page.dart';
 import 'login_page.dart';
 
 class RecepcaoPage extends StatefulWidget {
@@ -106,6 +107,26 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
     );
   }
 
+  Future<void> _abrirAgendamento(Barbearia unidade,
+      {Agendamento? original}) async {
+    final barbeiroInicial =
+        unidade.barbeiros.where((b) => b.id == _barbeiroId).firstOrNull;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final dia = await Navigator.of(context).push<DateTime>(
+      MaterialPageRoute(
+        builder: (_) => AgendarPage.recepcao(
+          barbearia: unidade,
+          dataInicial: _dia,
+          agendamentoOriginal: original,
+          barbeiroInicial: barbeiroInicial,
+        ),
+      ),
+    );
+    if (!mounted || dia == null) return;
+    setState(() => _barbeiroId = null);
+    if (dia != _dia) _mudarDia(dia);
+  }
+
   void _sair() {
     repository.sair();
     Navigator.of(context).pushAndRemoveUntil(
@@ -154,7 +175,22 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                 ],
                 if (unidade != null) ...[
                   _titulo(unidade),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44)),
+                      onPressed:
+                          unidade.servicos.isEmpty || unidade.barbeiros.isEmpty
+                              ? null
+                              : () => _abrirAgendamento(unidade),
+                      icon:
+                          const Icon(Icons.event_available_outlined, size: 19),
+                      label: const Text('Marcar horário'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   _filtros(unidade),
                   const SizedBox(height: 16),
                   if (_agenda != null) _painel(unidade, _agenda!),
@@ -272,9 +308,8 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
 
     return LayoutBuilder(
       builder: (context, caixa) {
-        final largura = caixa.maxWidth >= 760
-            ? (caixa.maxWidth - 16) / 2
-            : caixa.maxWidth;
+        final largura =
+            caixa.maxWidth >= 760 ? (caixa.maxWidth - 16) / 2 : caixa.maxWidth;
         return Wrap(
           spacing: 16,
           runSpacing: 16,
@@ -383,6 +418,13 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                         ],
                       ),
                     ),
+                    if (reserva.ehProximo)
+                      IconButton(
+                        tooltip: 'Reagendar ${reserva.clienteNome}',
+                        onPressed: () =>
+                            _abrirAgendamento(unidade, original: reserva),
+                        icon: const Icon(Icons.event_repeat_outlined, size: 20),
+                      ),
                   ],
                 ),
               ),

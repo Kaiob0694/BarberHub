@@ -64,6 +64,13 @@ Android, conforme `CONFIGURAR_AVISOS.md`.
    agenda da unidade e cadastrar os turnos semanais de seus profissionais.
    O expediente individual vale para novas reservas e reagendamentos.
 
+Para habilitar **Marcar horário** e **Reagendar** na recepção, execute
+`supabase/agendamentos_recepcao.sql` após `painel_recepcao.sql` e
+`reagendamento_presenca.sql`. Para uma reserva nova, use o e-mail de um
+cliente cadastrado no BarberHub. Ao reagendar, a reserva continua vinculada
+ao mesmo cliente. Se trocar o serviço, a reserva passa a usar o preço e a
+duração do novo serviço.
+
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.
 Barbeiro de teste: `barbeiro@barbearia.com` / `12345678`.
