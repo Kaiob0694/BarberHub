@@ -19,6 +19,35 @@ class AppColors {
 }
 
 class AppTheme {
+  static final ThemeData recepcao = ThemeData(
+    useMaterial3: true,
+    scaffoldBackgroundColor: const Color(0xFFF8F6F2),
+    colorScheme: const ColorScheme.light(
+      primary: Color(0xFF82491F),
+      onPrimary: Colors.white,
+      primaryContainer: Color(0xFFF3E3D1),
+      onPrimaryContainer: Color(0xFF59300F),
+      surface: Colors.white,
+      onSurface: Color(0xFF27221D),
+      onSurfaceVariant: Color(0xFF655D53),
+      outline: Color(0xFF82766A),
+      outlineVariant: Color(0xFFE6DED4),
+      error: Color(0xFFA02C23),
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.white,
+      foregroundColor: Color(0xFF27221D),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+    ),
+    inputDecorationTheme: const InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(10)),
+      ),
+    ),
+  );
+
   static ThemeData get escuro {
     return ThemeData(
       useMaterial3: true,

@@ -66,10 +66,23 @@ Android, conforme `CONFIGURAR_AVISOS.md`.
 
 Para habilitar **Marcar horário** e **Reagendar** na recepção, execute
 `supabase/agendamentos_recepcao.sql` após `painel_recepcao.sql` e
-`reagendamento_presenca.sql`. Para uma reserva nova, use o e-mail de um
-cliente cadastrado no BarberHub. Ao reagendar, a reserva continua vinculada
-ao mesmo cliente. Se trocar o serviço, a reserva passa a usar o preço e a
+`reagendamento_presenca.sql`. Para clientes com conta no BarberHub, use o
+e-mail cadastrado. Ao reagendar, a reserva continua vinculada ao mesmo
+cliente. Se trocar o serviço, a reserva passa a usar o preço e a
 duração do novo serviço.
+
+### Cadastro rápido de clientes na recepção
+
+Execute `supabase/clientes_recepcao.sql` após as migrações do painel e
+de agendamentos da recepção. Atualize o app da recepção e dos barbeiros antes
+de criar a primeira reserva presencial, pois versões anteriores esperam
+uma conta de login em todas as reservas.
+
+Em **Marcar horário**, use **Cadastrar cliente** para salvar nome e telefone
+com DDD. Depois selecione barbeiro, serviço e horário. Em uma visita futura,
+**Buscar por telefone** recupera o cadastro da mesma unidade. Esse cadastro
+é da barbearia e pode ser usado mesmo que o cliente ainda não tenha login
+no app.
 
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.

@@ -5,23 +5,35 @@ import '../../core/utils/formatters.dart';
 import '../../data/models/agendamento.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/models/barbeiro.dart';
+import '../../data/models/cliente_recepcao.dart';
 import '../../data/models/expediente.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
 import '../widgets/avatar_barbeiro.dart';
+import '../widgets/cliente_recepcao_dialog.dart';
 import '../widgets/editar_expediente_dialog.dart';
 import '../widgets/mensagem_erro.dart';
 import 'agendar_page.dart';
 import 'login_page.dart';
 
-class RecepcaoPage extends StatefulWidget {
+class RecepcaoPage extends StatelessWidget {
   const RecepcaoPage({super.key});
 
   @override
-  State<RecepcaoPage> createState() => _RecepcaoPageState();
+  Widget build(BuildContext context) => Theme(
+        data: AppTheme.recepcao,
+        child: const _PainelRecepcao(),
+      );
 }
 
-class _RecepcaoPageState extends State<RecepcaoPage> {
+class _PainelRecepcao extends StatefulWidget {
+  const _PainelRecepcao();
+
+  @override
+  State<_PainelRecepcao> createState() => _PainelRecepcaoState();
+}
+
+class _PainelRecepcaoState extends State<_PainelRecepcao> {
   DateTime _dia = DateUtils.dateOnly(DateTime.now());
   Barbearia? _unidade;
   Map<int, Expediente> _expedientes = {};
@@ -107,18 +119,25 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
     );
   }
 
-  Future<void> _abrirAgendamento(Barbearia unidade,
-      {Agendamento? original}) async {
+  Future<void> _abrirAgendamento(
+    Barbearia unidade, {
+    Agendamento? original,
+    ClienteRecepcao? cliente,
+  }) async {
     final barbeiroInicial =
         unidade.barbeiros.where((b) => b.id == _barbeiroId).firstOrNull;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final dia = await Navigator.of(context).push<DateTime>(
       MaterialPageRoute(
-        builder: (_) => AgendarPage.recepcao(
-          barbearia: unidade,
-          dataInicial: _dia,
-          agendamentoOriginal: original,
-          barbeiroInicial: barbeiroInicial,
+        builder: (_) => Theme(
+          data: AppTheme.recepcao,
+          child: AgendarPage.recepcao(
+            barbearia: unidade,
+            dataInicial: _dia,
+            agendamentoOriginal: original,
+            barbeiroInicial: barbeiroInicial,
+            clienteInicial: cliente,
+          ),
         ),
       ),
     );
@@ -126,6 +145,28 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
     setState(() => _barbeiroId = null);
     if (dia != _dia) _mudarDia(dia);
   }
+
+  Future<void> _cadastrarCliente(Barbearia unidade) async {
+    final cliente = await showDialog<ClienteRecepcao>(
+      context: context,
+      builder: (_) => const ClienteRecepcaoDialog(cadastro: true),
+    );
+    if (!mounted || cliente == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${cliente.nome} está na lista de clientes da unidade.'),
+        action: _podeAgendar(unidade)
+            ? SnackBarAction(
+                label: 'Marcar horário',
+                onPressed: () => _abrirAgendamento(unidade, cliente: cliente),
+              )
+            : null,
+      ),
+    );
+  }
+
+  bool _podeAgendar(Barbearia unidade) =>
+      unidade.servicos.isNotEmpty && unidade.barbeiros.isNotEmpty;
 
   void _sair() {
     repository.sair();
@@ -174,23 +215,8 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                   ),
                 ],
                 if (unidade != null) ...[
-                  _titulo(unidade),
-                  const SizedBox(height: 14),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 44)),
-                      onPressed:
-                          unidade.servicos.isEmpty || unidade.barbeiros.isEmpty
-                              ? null
-                              : () => _abrirAgendamento(unidade),
-                      icon:
-                          const Icon(Icons.event_available_outlined, size: 19),
-                      label: const Text('Marcar horário'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  _cabecalho(unidade),
+                  const SizedBox(height: 20),
                   _filtros(unidade),
                   const SizedBox(height: 16),
                   if (_agenda != null) _painel(unidade, _agenda!),
@@ -208,32 +234,60 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
     );
   }
 
-  Widget _titulo(Barbearia unidade) {
-    return Row(
+  Widget _cabecalho(Barbearia unidade) {
+    final cores = Theme.of(context).colorScheme;
+    final titulo = Row(
       children: [
-        const CircleAvatar(
-          radius: 24,
-          backgroundColor: AppColors.superficie2,
-          foregroundColor: AppColors.destaque,
-          child: Icon(Icons.storefront_outlined),
+        CircleAvatar(
+          radius: 23,
+          backgroundColor: cores.primaryContainer,
+          foregroundColor: cores.onPrimaryContainer,
+          child: const Icon(Icons.storefront_outlined),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                unidade.nome,
-                style: const TextStyle(color: AppColors.suave),
-              ),
+              Text(unidade.nome,
+                  style: TextStyle(color: cores.onSurfaceVariant)),
               const Text(
                 'Agenda da equipe',
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
               ),
             ],
           ),
         ),
       ],
+    );
+    final acoes = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed:
+              _podeAgendar(unidade) ? () => _abrirAgendamento(unidade) : null,
+          icon: const Icon(Icons.event_available_outlined, size: 18),
+          label: const Text('Marcar horário'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _cadastrarCliente(unidade),
+          icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+          label: const Text('Cadastrar cliente'),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, caixa) => caixa.maxWidth >= 720
+          ? Row(children: [
+              Expanded(child: titulo),
+              const SizedBox(width: 16),
+              acoes
+            ])
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [titulo, const SizedBox(height: 12), acoes],
+            ),
     );
   }
 
@@ -336,12 +390,13 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
   ) {
     final expediente = _expedientes[barbeiro.id] ?? expedientePadrao(unidade);
     final turno = expediente[_dia.weekday];
+    final cores = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.superficie,
+        color: cores.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borda),
+        border: Border.all(color: cores.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,16 +420,16 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                       turno == null
                           ? 'Sem expediente neste dia'
                           : '${formatarMinutos(turno.abreMin)} a ${formatarMinutos(turno.fechaMin)}',
-                      style: const TextStyle(color: AppColors.suave),
+                      style: TextStyle(color: cores.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
               IconButton(
                 tooltip: 'Editar expediente de ${barbeiro.nome}',
-                icon: const Icon(
+                icon: Icon(
                   Icons.edit_calendar_outlined,
-                  color: AppColors.destaque,
+                  color: cores.primary,
                 ),
                 onPressed: () => _editar(unidade, barbeiro),
               ),
@@ -382,9 +437,9 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
           ),
           const Divider(height: 24),
           if (agenda.isEmpty)
-            const Text(
+            Text(
               'Nenhum agendamento neste dia.',
-              style: TextStyle(color: AppColors.suave),
+              style: TextStyle(color: cores.onSurfaceVariant),
             )
           else
             for (final reserva in agenda)
@@ -395,8 +450,8 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                   children: [
                     Text(
                       '${formatarHora(reserva.inicio)}\n${formatarHora(reserva.fim)}',
-                      style: const TextStyle(
-                        color: AppColors.destaque,
+                      style: TextStyle(
+                        color: cores.primary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -410,8 +465,8 @@ class _RecepcaoPageState extends State<RecepcaoPage> {
                             reserva.status == StatusAgendamento.agendado
                                 ? reserva.servico.nome
                                 : '${reserva.servico.nome} · ${reserva.status.rotulo}',
-                            style: const TextStyle(
-                              color: AppColors.suave,
+                            style: TextStyle(
+                              color: cores.onSurfaceVariant,
                               fontSize: 13,
                             ),
                           ),
