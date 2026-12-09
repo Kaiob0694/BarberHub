@@ -4,8 +4,8 @@ import '../../core/supabase_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
-import '../widgets/auth_layout.dart';
 import '../widgets/campo_icone.dart';
+import '../widgets/login_layout.dart';
 import '../widgets/mensagem_erro.dart';
 import 'cadastrar_barbearia_page.dart';
 import 'cadastro_page.dart';
@@ -55,7 +55,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return AuthLayout(
+    return LoginLayout(
       child: Form(
         key: _form,
         child: Column(
@@ -64,11 +64,13 @@ class _LoginPageState extends State<LoginPage> {
           children: [
             const Text(
               'Entrar',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
             const Text(
-              'Acesse sua conta para agendar.',
+              'Acesse sua conta para ver seus agendamentos.',
+              textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.suave),
             ),
             const SizedBox(height: 20),
@@ -105,8 +107,9 @@ class _LoginPageState extends State<LoginPage> {
                   : const Text('Entrar'),
             ),
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text(
                   'Ainda não tem conta?',
@@ -122,12 +125,6 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: 6),
             const Divider(color: AppColors.borda),
-            const SizedBox(height: 10),
-            const Text(
-              'Tem uma barbearia? Apareça para novos clientes.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.suave),
-            ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(
