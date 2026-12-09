@@ -148,7 +148,7 @@ class _FotoDaBarbearia extends StatelessWidget {
       children: [
         Image.asset(
           'assets/images/login_barbearia.jpg',
-          alignment: compacta ? const Alignment(0, 0.1) : Alignment.center,
+          alignment: compacta ? const Alignment(0, 0.4) : Alignment.center,
           fit: BoxFit.cover,
           excludeFromSemantics: true,
           errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF2B2118)),
