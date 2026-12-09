@@ -118,10 +118,21 @@ Use um emulador **com Google Play** ou um celular de verdade (o Firebase precisa
    (`401` = senha diferente nos dois lugares; sem linhas = a url/segredo do `config_avisos` ainda
    estão com o valor de exemplo.)
 
+## Avisos de cancelamento para o cliente
+
+Execute `supabase/avisos_cliente.sql` no **SQL Editor**. A central do cliente
+registra cancelamentos feitos pelo barbeiro a partir da instalação da migração.
+
+Para habilitar também o push no Android, publique novamente a função
+`avisar-barbeiro` com o código atualizado e a mesma configuração de segredos
+descrita acima. Entre como cliente no Android, aceite as notificações e use
+outra sessão para cancelar um horário futuro como barbeiro. O aviso aparece
+no sininho e o resultado do push fica nos logs da Edge Function.
+
 ## Limites desta versão
 
-- Notificação no app só no **Android**. No iPhone falta configurar a chave APNs da Apple.
-- O aviso é só de **novo agendamento** (não avisa cancelamento).
+- O push está disponível no **Android**. A central de notificações funciona
+  dentro do app, inclusive na web e no desktop.
 - O barbeiro só recebe o aviso se tiver conta de login ligada (`ligar_barbeiro.sql`).
 - Se a mensagem de WhatsApp for recusada (modelo não aprovado, número inválido), o erro aparece
   nos logs da função; o push não é afetado.

@@ -38,6 +38,9 @@ class MockAppRepository extends AppRepository {
   ];
   final List<Agendamento> _agendamentos = [];
   final Set<int> _avisosLidos = {};
+  final List<({int id, Agendamento reserva, DateTime criadoEm})>
+      _avisosCancelamento = [];
+  final Set<int> _avisosClienteLidos = {};
   late final List<Barbearia> _barbearias = _criarBarbearias();
 
   Usuario? _usuario;
@@ -542,7 +545,15 @@ class MockAppRepository extends AppRepository {
     if (indice == -1 || !_agendamentos[indice].ehProximo) {
       throw const RepositoryException('Não foi possível cancelar este agendamento.');
     }
-    _agendamentos[indice].status = StatusAgendamento.cancelado;
+    final agendamento = _agendamentos[indice];
+    agendamento.status = StatusAgendamento.cancelado;
+    if (agendamento.usuarioId != usuario?.id) {
+      _avisosCancelamento.add((
+        id: _avisosCancelamento.length + 1,
+        reserva: agendamento,
+        criadoEm: DateTime.now(),
+      ));
+    }
     notifyListeners();
   }
 
@@ -570,7 +581,12 @@ class MockAppRepository extends AppRepository {
     notifyListeners();
   }
 
-  // ---------- Avisos para o barbeiro ----------
+  // ---------- Avisos ----------
+  Iterable<({int id, Agendamento reserva, DateTime criadoEm})>
+      get _avisosDoCliente => _avisosCancelamento.reversed.where(
+        (aviso) => aviso.reserva.usuarioId == _usuario?.id,
+      );
+
   Iterable<Agendamento> get _reservasDosMeusAvisos {
     final barbeiroId = _barbeiroDaConta[_usuario?.id];
     return _agendamentos.where((a) => a.barbeiro.id == barbeiroId);
@@ -580,7 +596,28 @@ class MockAppRepository extends AppRepository {
   Future<List<AvisoAgendamento>> listarAvisos({
     int? antesDe,
     int limite = 30,
+    bool doCliente = false,
   }) async {
+    if (doCliente) {
+      return _avisosDoCliente
+          .where((aviso) => antesDe == null || aviso.id < antesDe)
+          .take(limite)
+          .map((aviso) {
+            final a = aviso.reserva;
+            return AvisoAgendamento(
+              id: aviso.id,
+              clienteNome: a.clienteNome,
+              barbeiroNome: a.barbeiro.nome,
+              barbeariaNome: a.barbearia.nome,
+              servicoNome: a.servico.nome,
+              inicio: a.inicio,
+              criadoEm: aviso.criadoEm,
+              status: a.status,
+              lido: _avisosClienteLidos.contains(aviso.id),
+            );
+          }).toList();
+    }
+
     final reservas = _reservasDosMeusAvisos
         .where((a) => antesDe == null || a.id < antesDe)
         .toList()
@@ -597,16 +634,23 @@ class MockAppRepository extends AppRepository {
   }
 
   @override
-  Future<bool> temAvisosNaoLidos() async =>
-      _reservasDosMeusAvisos.any((a) => !_avisosLidos.contains(a.id));
+  Future<bool> temAvisosNaoLidos({bool doCliente = false}) async =>
+      doCliente
+          ? _avisosDoCliente.any((aviso) => !_avisosClienteLidos.contains(aviso.id))
+          : _reservasDosMeusAvisos.any((a) => !_avisosLidos.contains(a.id));
 
   @override
-  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false}) async {
-    for (final reserva in _reservasDosMeusAvisos) {
-      if (reserva.id == id || (incluirAnteriores && reserva.id < id)) {
-        _avisosLidos.add(reserva.id);
-      }
-    }
+  Future<void> marcarAvisoLido(
+    int id, {
+    bool incluirAnteriores = false,
+    bool doCliente = false,
+  }) async {
+    final ids = doCliente
+        ? _avisosDoCliente.map((aviso) => aviso.id)
+        : _reservasDosMeusAvisos.map((reserva) => reserva.id);
+    final lidos = doCliente ? _avisosClienteLidos : _avisosLidos;
+    lidos.addAll(ids.where((avisoId) =>
+        avisoId == id || (incluirAnteriores && avisoId < id)));
     notifyListeners();
   }
 

@@ -12,8 +12,9 @@ import '../state/abas.dart';
 import '../widgets/cabecalho_barbeiro.dart';
 import '../widgets/calendario_mes.dart';
 import '../widgets/mensagem_erro.dart';
+import '../widgets/sininho_notificacoes.dart';
 import 'dia_agenda_page.dart';
-import 'notificacoes_barbeiro_page.dart';
+import 'notificacoes_page.dart';
 
 /// Painel do barbeiro: calendário do mês com os dias que têm clientes marcados.
 /// Tocar em um dia abre os agendamentos dele.
@@ -109,7 +110,7 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   Future<void> _abrirNotificacoes() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => NotificacoesBarbeiroPage(
+        builder: (_) => NotificacoesPage.barbeiro(
           abrirConfiguracoes: _abrirConfiguracoesAvisos,
         ),
       ),
@@ -209,16 +210,9 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
       appBar: AppBar(
         title: const Text('Agenda'),
         actions: [
-          IconButton(
-            tooltip: _temAvisosNaoLidos
-                ? 'Notificações não lidas'
-                : 'Notificações',
-            icon: Badge(
-              backgroundColor: AppColors.destaque,
-              isLabelVisible: _temAvisosNaoLidos,
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            onPressed: _abrirNotificacoes,
+          SininhoNotificacoes(
+            temNaoLidas: _temAvisosNaoLidos,
+            aoAbrir: _abrirNotificacoes,
           ),
           IconButton(
             tooltip: 'Atualizar',

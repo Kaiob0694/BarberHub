@@ -77,6 +77,12 @@ class SupabaseAppRepository extends AppRepository {
           table: 'avisos_agendamentos_lidos',
           callback: (_) => notifyListeners(),
         )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'avisos_cliente',
+          callback: (_) => notifyListeners(),
+        )
         .subscribe();
   }
 
@@ -459,19 +465,28 @@ class SupabaseAppRepository extends AppRepository {
     } catch (_) {}
   }
 
-  // ---------- Avisos para o barbeiro ----------
+  // ---------- Avisos ----------
+  String _tabelaAvisos(bool doCliente) =>
+      doCliente ? 'avisos_cancelamento_cliente' : 'avisos_agendamentos';
+
+  bool _podeConsultarAvisos(bool doCliente) =>
+      doCliente ? _usuario != null : _barbeiroId != null;
+
   @override
   Future<List<AvisoAgendamento>> listarAvisos({
     int? antesDe,
     int limite = 30,
+    bool doCliente = false,
   }) => _tentar(() async {
-    if (_barbeiroId == null) return <AvisoAgendamento>[];
-    var consulta = _db.from('avisos_agendamentos').select();
+    if (!_podeConsultarAvisos(doCliente)) return <AvisoAgendamento>[];
+    var consulta = _db.from(_tabelaAvisos(doCliente)).select();
     if (antesDe != null) consulta = consulta.lt('id', antesDe);
     final linhas = await consulta.order('id', ascending: false).limit(limite);
     return linhas.map((linha) => AvisoAgendamento(
       id: linha['id'] as int,
       clienteNome: linha['cliente_nome'] as String,
+      barbeiroNome: linha['barbeiro_nome'] as String?,
+      barbeariaNome: linha['barbearia_nome'] as String?,
       servicoNome: linha['servico_nome'] as String,
       inicio: DateTime.parse(linha['inicio'] as String),
       criadoEm: DateTime.parse(linha['criado_em'] as String),
@@ -481,22 +496,28 @@ class SupabaseAppRepository extends AppRepository {
   });
 
   @override
-  Future<bool> temAvisosNaoLidos() => _tentar(() async {
-    if (_barbeiroId == null) return false;
-    final linhas = await _db.from('avisos_agendamentos').select('id')
+  Future<bool> temAvisosNaoLidos({bool doCliente = false}) => _tentar(() async {
+    if (!_podeConsultarAvisos(doCliente)) return false;
+    final linhas = await _db.from(_tabelaAvisos(doCliente)).select('id')
         .eq('lido', false).limit(1);
     return linhas.isNotEmpty;
   });
 
   @override
-  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false}) =>
-      _tentar(() async {
-        await _db.rpc('marcar_aviso_lido', params: {
-          'p_agendamento_id': id,
-          'p_incluir_anteriores': incluirAnteriores,
-        });
-        notifyListeners();
-      });
+  Future<void> marcarAvisoLido(
+    int id, {
+    bool incluirAnteriores = false,
+    bool doCliente = false,
+  }) => _tentar(() async {
+    await _db.rpc(
+      doCliente ? 'marcar_aviso_cliente_lido' : 'marcar_aviso_lido',
+      params: {
+        (doCliente ? 'p_aviso_id' : 'p_agendamento_id'): id,
+        'p_incluir_anteriores': incluirAnteriores,
+      },
+    );
+    notifyListeners();
+  });
 
   @override
   Future<void> registrarDispositivo(String token, String plataforma) =>

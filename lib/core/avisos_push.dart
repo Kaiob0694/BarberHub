@@ -12,7 +12,7 @@ import 'supabase_config.dart';
 /// Como está a notificação no app neste aparelho.
 enum StatusPush { indisponivel, permissaoNegada, erro, ativo }
 
-/// Notificações de novo agendamento para o barbeiro (Firebase Cloud Messaging).
+/// Notificações de agendamento e cancelamento via Firebase Cloud Messaging.
 /// O envio é feito pelo servidor (supabase/functions/avisar-barbeiro);
 /// aqui o app só pede permissão, entrega o "endereço" do aparelho ao banco
 /// e mostra o aviso quando o app está aberto.
@@ -31,16 +31,36 @@ class AvisosPush {
       defaultTargetPlatform == TargetPlatform.android;
 
   static String? _token;
+  static int _sessao = 0;
+  static Future<StatusPush>? _inicio;
+  static Future<void>? _registroEmAndamento;
   static StreamSubscription<String>? _renovacao;
   static StreamSubscription<RemoteMessage>? _primeiroPlano;
   static StatusPush _status = StatusPush.indisponivel;
 
   static StatusPush get status => _status;
 
-  /// Liga as notificações para a conta logada (chame quando o barbeiro entrar).
-  static Future<StatusPush> iniciar() async {
-    if (!suportado) return _status = StatusPush.indisponivel;
-    if (_status == StatusPush.ativo) return _status;
+  /// Liga as notificações para a conta logada.
+  static Future<StatusPush> iniciar() {
+    if (!suportado) return Future.value(StatusPush.indisponivel);
+    if (_status == StatusPush.ativo) return Future.value(_status);
+    final emAndamento = _inicio;
+    if (emAndamento != null) return emAndamento;
+
+    final inicio = _iniciar();
+    _inicio = inicio;
+    return inicio.whenComplete(() {
+      if (identical(_inicio, inicio)) _inicio = null;
+    });
+  }
+
+  static Future<StatusPush> _iniciar() async {
+    final sessao = _sessao;
+    final usuarioId = repository.usuarioAtual?.id;
+    if (usuarioId == null) return StatusPush.indisponivel;
+
+    bool contaAtiva() =>
+        sessao == _sessao && repository.usuarioAtual?.id == usuarioId;
 
     try {
       if (Firebase.apps.isEmpty) {
@@ -54,34 +74,53 @@ class AvisosPush {
         );
       }
 
+      if (!contaAtiva()) return StatusPush.indisponivel;
       final fcm = FirebaseMessaging.instance;
       final permissao = await fcm.requestPermission();
+      if (!contaAtiva()) return StatusPush.indisponivel;
       if (permissao.authorizationStatus == AuthorizationStatus.denied) {
         return _status = StatusPush.permissaoNegada;
       }
 
       final token = await fcm.getToken();
+      if (!contaAtiva()) return StatusPush.indisponivel;
       if (token == null) return _status = StatusPush.erro;
-      await repository.registrarDispositivo(token, 'android');
-      _token = token;
+      await _registrarToken(token);
+      if (!contaAtiva()) return StatusPush.indisponivel;
 
-      await _renovacao?.cancel();
+      final renovacaoAnterior = _renovacao;
+      final primeiroPlanoAnterior = _primeiroPlano;
+      await renovacaoAnterior?.cancel();
+      await primeiroPlanoAnterior?.cancel();
+      if (!contaAtiva()) return StatusPush.indisponivel;
+
       _renovacao = fcm.onTokenRefresh.listen((novo) async {
+        if (!contaAtiva()) return;
         try {
-          await repository.registrarDispositivo(novo, 'android');
-          _token = novo;
+          await _registrarToken(novo);
         } catch (_) {
-          // sem internet agora: tenta de novo na próxima vez que o app abrir
+          // A próxima inicialização pode registrar o token novamente.
         }
       });
 
-      await _primeiroPlano?.cancel();
       _primeiroPlano = FirebaseMessaging.onMessage.listen(_aoReceber);
 
       return _status = StatusPush.ativo;
     } catch (e) {
+      if (!contaAtiva()) return StatusPush.indisponivel;
       debugPrint('Avisos push: $e');
       return _status = StatusPush.erro;
+    }
+  }
+
+  static Future<void> _registrarToken(String token) async {
+    _token = token;
+    final registro = repository.registrarDispositivo(token, 'android');
+    _registroEmAndamento = registro;
+    try {
+      await registro;
+    } finally {
+      if (identical(_registroEmAndamento, registro)) _registroEmAndamento = null;
     }
   }
 
@@ -100,19 +139,28 @@ class AvisosPush {
   /// Desliga as notificações deste aparelho (chame antes de sair da conta,
   /// ainda logado, para o banco esquecer o aparelho).
   static Future<void> parar() async {
+    _sessao++;
+    _inicio = null;
+    final registro = _registroEmAndamento;
+    final token = _token;
+    _token = null;
+    _status = StatusPush.indisponivel;
     await _renovacao?.cancel();
     await _primeiroPlano?.cancel();
     _renovacao = null;
     _primeiroPlano = null;
 
-    final token = _token;
-    _token = null;
-    _status = StatusPush.indisponivel;
     if (token == null) return;
+    try {
+      // Se o logout começou durante o registro, só remova depois que ele terminar.
+      await registro;
+    } catch (_) {
+      // Ainda tenta remover um token registrado anteriormente.
+    }
     try {
       await repository.removerDispositivo(token);
     } catch (_) {
-      // sem internet: o servidor também limpa aparelhos que deixam de existir
+      // O servidor também limpa aparelhos que deixam de existir.
     }
   }
 }
