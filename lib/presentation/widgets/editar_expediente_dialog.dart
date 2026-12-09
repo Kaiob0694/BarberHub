@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/models/barbeiro.dart';
@@ -128,7 +127,8 @@ class _EditarExpedienteDialogState extends State<EditarExpedienteDialog> {
             children: [
               Text(
                 'Horário da barbearia · ${formatarMinutos(unidade.abreMin)} a ${formatarMinutos(unidade.fechaMin)}',
-                style: const TextStyle(color: AppColors.suave),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               if (_erro != null) ...[
                 const SizedBox(height: 12),
@@ -139,10 +139,10 @@ class _EditarExpedienteDialogState extends State<EditarExpedienteDialog> {
                 onPressed: _salvando || _usarPadrao
                     ? null
                     : () => setState(() {
-                        _turnos = {..._padrao};
-                        _usarPadrao = true;
-                        _erro = null;
-                      }),
+                          _turnos = {..._padrao};
+                          _usarPadrao = true;
+                          _erro = null;
+                        }),
                 child: const Text('Usar horário da barbearia'),
               ),
             ],
@@ -174,9 +174,8 @@ class _EditarExpedienteDialogState extends State<EditarExpedienteDialog> {
           title: Text(_dias[dia - 1]),
           subtitle: aberto ? null : const Text('Barbearia fechada'),
           value: turno != null,
-          onChanged: !aberto || _salvando
-              ? null
-              : (valor) => _alterarDia(dia, valor),
+          onChanged:
+              !aberto || _salvando ? null : (valor) => _alterarDia(dia, valor),
         ),
         if (turno != null)
           Wrap(

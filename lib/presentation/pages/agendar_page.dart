@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/whatsapp.dart';
 import '../../data/models/agendamento.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/models/barbeiro.dart';
+import '../../data/models/cliente_recepcao.dart';
 import '../../data/models/servico.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
 import '../state/abas.dart';
+import '../widgets/cliente_recepcao_dialog.dart';
 import '../widgets/mensagem_erro.dart';
 import '../widgets/opcao_barbeiro.dart';
 import '../widgets/opcao_chip.dart';
@@ -18,7 +21,8 @@ class AgendarPage extends StatefulWidget {
       : agendamentoOriginal = null,
         pelaRecepcao = false,
         dataInicial = null,
-        barbeiroInicial = null;
+        barbeiroInicial = null,
+        clienteInicial = null;
 
   AgendarPage.reagendar({super.key, required Agendamento agendamento})
       : barbearia = agendamento.barbearia,
@@ -26,7 +30,8 @@ class AgendarPage extends StatefulWidget {
         agendamentoOriginal = agendamento,
         pelaRecepcao = false,
         dataInicial = null,
-        barbeiroInicial = null;
+        barbeiroInicial = null,
+        clienteInicial = null;
 
   const AgendarPage.recepcao({
     super.key,
@@ -34,6 +39,7 @@ class AgendarPage extends StatefulWidget {
     required this.dataInicial,
     this.agendamentoOriginal,
     this.barbeiroInicial,
+    this.clienteInicial,
   })  : servicoInicial = null,
         pelaRecepcao = true;
 
@@ -43,6 +49,7 @@ class AgendarPage extends StatefulWidget {
   final bool pelaRecepcao;
   final DateTime? dataInicial;
   final Barbeiro? barbeiroInicial;
+  final ClienteRecepcao? clienteInicial;
 
   @override
   State<AgendarPage> createState() => _AgendarPageState();
@@ -54,6 +61,7 @@ class _AgendarPageState extends State<AgendarPage> {
   DateTime? _data;
   String? _hora;
   String _clienteEmail = '';
+  ClienteRecepcao? _clientePresencial;
   static final _formatoEmail = RegExp(r'^[^@\s]+@[^@\s]+$');
 
   List<String>? _horarios;
@@ -70,6 +78,7 @@ class _AgendarPageState extends State<AgendarPage> {
     final original = widget.agendamentoOriginal;
     _servico = original?.servico ?? widget.servicoInicial;
     _barbeiro = original?.barbeiro ?? widget.barbeiroInicial;
+    _clientePresencial = widget.clienteInicial;
     final inicio = original?.inicio ?? widget.dataInicial;
     if (inicio != null) {
       final dia = DateUtils.dateOnly(inicio);
@@ -118,15 +127,34 @@ class _AgendarPageState extends State<AgendarPage> {
     _carregarHorarios();
   }
 
-  bool get _emailNecessario =>
+  bool get _clienteNovo =>
       widget.pelaRecepcao && widget.agendamentoOriginal == null;
+
+  Color get _textoAuxiliar => widget.pelaRecepcao
+      ? Theme.of(context).colorScheme.onSurfaceVariant
+      : AppColors.suave;
+
+  Future<void> _escolherCliente({required bool cadastro}) async {
+    final cliente = await showDialog<ClienteRecepcao>(
+      context: context,
+      builder: (_) => ClienteRecepcaoDialog(cadastro: cadastro),
+    );
+    if (!mounted || cliente == null) return;
+    setState(() {
+      _clientePresencial = cliente;
+      _clienteEmail = '';
+      _erro = null;
+    });
+  }
 
   bool get _podeConfirmar =>
       _servico != null &&
       _barbeiro != null &&
       _data != null &&
       _hora != null &&
-      (!_emailNecessario || _formatoEmail.hasMatch(_clienteEmail)) &&
+      (!_clienteNovo ||
+          _clientePresencial != null ||
+          _formatoEmail.hasMatch(_clienteEmail)) &&
       !_confirmando;
 
   Future<void> _carregarHorarios({String? manterHora}) async {
@@ -207,7 +235,9 @@ class _AgendarPageState extends State<AgendarPage> {
           servicoId: _servico!.id,
           data: data,
           hora: hora,
-          clienteEmail: _emailNecessario ? _clienteEmail : null,
+          clienteEmail:
+              _clienteNovo && _clientePresencial == null ? _clienteEmail : null,
+          clienteRecepcaoId: _clientePresencial?.id,
           original: original,
         );
         if (!mounted) return;
@@ -318,9 +348,9 @@ class _AgendarPageState extends State<AgendarPage> {
 
   Widget _blocoHorarios() {
     if (_data == null || _barbeiro == null || _servico == null) {
-      return const Text(
+      return Text(
         'Escolha serviço, barbeiro e data para ver os horários.',
-        style: TextStyle(color: AppColors.suave),
+        style: TextStyle(color: _textoAuxiliar),
       );
     }
     if (_carregandoHorarios) {
@@ -339,7 +369,7 @@ class _AgendarPageState extends State<AgendarPage> {
         widget.agendamentoOriginal == null || widget.pelaRecepcao
             ? 'Sem horários livres neste dia. Tente outra data ou outro barbeiro.'
             : 'Sem outros horários livres neste dia. Tente outra data.',
-        style: const TextStyle(color: AppColors.suave),
+        style: TextStyle(color: _textoAuxiliar),
       );
     }
     return Wrap(
@@ -354,6 +384,71 @@ class _AgendarPageState extends State<AgendarPage> {
               if (!_confirmando) setState(() => _hora = h);
             },
           ),
+      ],
+    );
+  }
+
+  Widget _campoCliente() {
+    final cliente = _clientePresencial;
+    if (cliente != null) {
+      final cores = Theme.of(context).colorScheme;
+      return Container(
+        decoration: BoxDecoration(
+          color: cores.primaryContainer,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: ListTile(
+          leading: Icon(Icons.person_outline, color: cores.onPrimaryContainer),
+          title: Text(cliente.nome),
+          subtitle: Text(formatarWhatsapp(cliente.telefone)),
+          trailing: IconButton(
+            tooltip: 'Trocar cliente',
+            icon: const Icon(Icons.close),
+            onPressed: _confirmando
+                ? null
+                : () => setState(() {
+                      _clientePresencial = null;
+                      _erro = null;
+                    }),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          enabled: !_confirmando,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.none,
+          decoration: const InputDecoration(
+            labelText: 'E-mail do cliente',
+            hintText: 'E-mail de uma conta do BarberHub',
+          ),
+          onChanged: (valor) => setState(() {
+            _clienteEmail = valor.trim();
+            _erro = null;
+          }),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              onPressed:
+                  _confirmando ? null : () => _escolherCliente(cadastro: false),
+              icon: const Icon(Icons.search, size: 18),
+              label: const Text('Buscar por telefone'),
+            ),
+            TextButton.icon(
+              onPressed:
+                  _confirmando ? null : () => _escolherCliente(cadastro: true),
+              icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+              label: const Text('Cadastrar cliente'),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -389,20 +484,9 @@ class _AgendarPageState extends State<AgendarPage> {
                 const SizedBox(height: 14),
                 MensagemErro(_erro!),
               ],
-              if (_emailNecessario) ...[
+              if (_clienteNovo) ...[
                 _titulo('Cliente'),
-                TextField(
-                  enabled: !_confirmando,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  textCapitalization: TextCapitalization.none,
-                  decoration: const InputDecoration(
-                    labelText: 'E-mail do cliente',
-                    hintText: 'E-mail cadastrado no BarberHub',
-                  ),
-                  onChanged: (valor) =>
-                      setState(() => _clienteEmail = valor.trim()),
-                ),
+                _campoCliente(),
               ],
               if (original != null) ...[
                 const SizedBox(height: 8),
@@ -411,7 +495,7 @@ class _AgendarPageState extends State<AgendarPage> {
                 Text(
                   'Horário atual: ${formatarData(original.inicio)} '
                   'às ${formatarHora(original.inicio)}',
-                  style: const TextStyle(color: AppColors.suave),
+                  style: TextStyle(color: _textoAuxiliar),
                 ),
               ],
               if (original == null || widget.pelaRecepcao) ...[

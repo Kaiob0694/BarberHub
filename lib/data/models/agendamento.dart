@@ -18,7 +18,8 @@ enum StatusAgendamento {
 
 class Agendamento {
   final int id;
-  final String usuarioId;
+  final String? usuarioId;
+  final int? clienteRecepcaoId;
   final String clienteNome;
   final String? clienteTelefone;
   final Barbearia barbearia;
@@ -31,6 +32,7 @@ class Agendamento {
   Agendamento({
     required this.id,
     required this.usuarioId,
+    this.clienteRecepcaoId,
     required this.clienteNome,
     this.clienteTelefone,
     required this.barbearia,

@@ -7,6 +7,7 @@ import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/cliente_recepcao.dart';
 import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -453,15 +454,45 @@ class SupabaseAppRepository extends AppRepository {
       });
 
   @override
+  Future<ClienteRecepcao> cadastrarClienteRecepcao(String nome, String telefone) =>
+      _tentar(() async {
+        final linha = await _db.rpc('cadastrar_cliente_recepcao', params: {
+          'p_nome': nome,
+          'p_telefone': telefone,
+        }).single();
+        return _clienteRecepcao(linha);
+      });
+
+  @override
+  Future<ClienteRecepcao?> buscarClienteRecepcao(String telefone) =>
+      _tentar(() async {
+        final linha = await _db.rpc('buscar_cliente_recepcao', params: {
+          'p_telefone': telefone,
+        }).maybeSingle();
+        return linha == null ? null : _clienteRecepcao(linha);
+      });
+
+  @override
   Future<void> salvarAgendamentoRecepcao({
     required int barbeiroId,
     required int servicoId,
     required DateTime data,
     required String hora,
     String? clienteEmail,
+    int? clienteRecepcaoId,
     Agendamento? original,
   }) => _tentar(() async {
     _unidadeDaRecepcao();
+    if (original == null && clienteRecepcaoId != null) {
+      await _db.rpc('agendar_cliente_recepcao', params: {
+        'p_cliente_recepcao_id': clienteRecepcaoId,
+        'p_barbeiro_id': barbeiroId,
+        'p_servico_id': servicoId,
+        'p_inicio': '${_dataSql(data)}T$hora:00',
+      });
+      notifyListeners();
+      return;
+    }
     await _db.rpc('salvar_agendamento_recepcao', params: {
       'p_barbeiro_id': barbeiroId,
       'p_servico_id': servicoId,
@@ -687,12 +718,20 @@ class SupabaseAppRepository extends AppRepository {
         fotos: ((l['fotos'] as List?) ?? const []).cast<String>(),
       );
 
+  static ClienteRecepcao _clienteRecepcao(Map<String, dynamic> linha) =>
+      ClienteRecepcao(
+        id: linha['id'] as int,
+        nome: linha['nome'] as String,
+        telefone: linha['telefone'] as String,
+      );
+
   static Agendamento _agendamento(Map<String, dynamic> l) {
     final inicio = DateTime.parse(l['inicio'] as String);
     final fim = DateTime.parse(l['fim'] as String);
     return Agendamento(
       id: l['id'] as int,
-      usuarioId: l['cliente_id'] as String,
+      usuarioId: l['cliente_id'] as String?,
+      clienteRecepcaoId: l['cliente_recepcao_id'] as int?,
       clienteNome: l['cliente_nome'] as String,
       clienteTelefone: l['cliente_telefone'] as String?,
       barbearia: _barbearia(l['barbearias'] as Map<String, dynamic>),

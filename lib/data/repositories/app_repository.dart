@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/cliente_recepcao.dart';
 import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -103,12 +104,17 @@ abstract class AppRepository extends ChangeNotifier {
 
   Future<Map<int, Expediente>> expedientesDosBarbeiros(Iterable<int> ids);
 
+  Future<ClienteRecepcao> cadastrarClienteRecepcao(String nome, String telefone);
+
+  Future<ClienteRecepcao?> buscarClienteRecepcao(String telefone);
+
   Future<void> salvarAgendamentoRecepcao({
     required int barbeiroId,
     required int servicoId,
     required DateTime data,
     required String hora,
     String? clienteEmail,
+    int? clienteRecepcaoId,
     Agendamento? original,
   });
 

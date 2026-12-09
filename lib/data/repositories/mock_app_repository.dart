@@ -5,6 +5,7 @@ import '../../core/utils/whatsapp.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/cliente_recepcao.dart';
 import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -49,6 +50,8 @@ class MockAppRepository extends AppRepository {
   final List<Agendamento> _agendamentos = [];
   final Set<int> _avisosLidos = {};
   final Map<int, Expediente> _expedientes = {};
+  final Map<int, List<ClienteRecepcao>> _clientesPorUnidade = {};
+  int _proximoIdClienteRecepcao = 1;
   final List<({int id, Agendamento reserva, DateTime criadoEm})>
       _avisosCancelamento = [];
   final Set<int> _avisosClienteLidos = {};
@@ -360,8 +363,9 @@ class MockAppRepository extends AppRepository {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     final podeIgnorar = _agendamentos.any(
       (a) => a.id == ignorarAgendamentoId &&
-          (a.usuarioId == _usuario?.id ||
-              a.barbearia.id == _usuario?.barbeariaRecepcaoId),
+          _usuario != null &&
+          (a.usuarioId == _usuario!.id ||
+              a.barbearia.id == _usuario!.barbeariaRecepcaoId),
     );
     return _calcularHorarios(
       barbearia,
@@ -452,7 +456,7 @@ class MockAppRepository extends AppRepository {
     final inicioAnterior = agendamento.inicio;
     await Future<void>.delayed(_latencia);
     final indice = _agendamentos.indexWhere(
-      (a) => a.id == agendamento.id && a.usuarioId == _usuario?.id,
+      (a) => a.id == agendamento.id && _usuario != null && a.usuarioId == _usuario!.id,
     );
     if (indice == -1 || !_agendamentos[indice].ehProximo) {
       throw const RepositoryException(
@@ -558,16 +562,17 @@ class MockAppRepository extends AppRepository {
     final indice = _agendamentos.indexWhere(
       (a) =>
           a.id == agendamentoId &&
-          (a.usuarioId == usuario?.id ||
-              ((usuario?.ehBarbeiro ?? false) &&
-                  a.barbeiro.id == _barbeiroDaConta[usuario?.id])),
+          usuario != null &&
+          (a.usuarioId == usuario.id ||
+              (usuario.ehBarbeiro &&
+                  a.barbeiro.id == _barbeiroDaConta[usuario.id])),
     );
     if (indice == -1 || !_agendamentos[indice].ehProximo) {
       throw const RepositoryException('Não foi possível cancelar este agendamento.');
     }
     final agendamento = _agendamentos[indice];
     agendamento.status = StatusAgendamento.cancelado;
-    if (agendamento.usuarioId != usuario?.id) {
+    if (agendamento.usuarioId != null && agendamento.usuarioId != usuario?.id) {
       _avisosCancelamento.add((
         id: _avisosCancelamento.length + 1,
         reserva: agendamento,
@@ -630,12 +635,49 @@ class MockAppRepository extends AppRepository {
   };
 
   @override
+  Future<ClienteRecepcao?> buscarClienteRecepcao(String telefone) async {
+    final unidade = await barbeariaDaRecepcao();
+    final numero = normalizarWhatsapp(telefone);
+    return (_clientesPorUnidade[unidade.id] ?? const <ClienteRecepcao>[])
+        .where((c) => c.telefone == numero).firstOrNull;
+  }
+
+  @override
+  Future<ClienteRecepcao> cadastrarClienteRecepcao(String nome, String telefone) async {
+    final unidade = await barbeariaDaRecepcao();
+    final numero = normalizarWhatsapp(telefone);
+    final nomeLimpo = nome.trim();
+    if (numero == null || numero.isEmpty ||
+        nomeLimpo.length < 2 || nomeLimpo.length > 100) {
+      throw const RepositoryException('Informe o nome e um telefone válido com DDD.');
+    }
+    final clientes = _clientesPorUnidade.putIfAbsent(unidade.id, () => []);
+    final existente = clientes.where((c) => c.telefone == numero).firstOrNull;
+    if (existente != null) {
+      if (existente.nome.toLowerCase() != nomeLimpo.toLowerCase()) {
+        throw const RepositoryException(
+          'Este telefone já está cadastrado. Use a busca para selecionar o cliente.',
+        );
+      }
+      return existente;
+    }
+    final cliente = ClienteRecepcao(
+      id: _proximoIdClienteRecepcao++,
+      nome: nomeLimpo,
+      telefone: numero,
+    );
+    clientes.add(cliente);
+    return cliente;
+  }
+
+  @override
   Future<void> salvarAgendamentoRecepcao({
     required int barbeiroId,
     required int servicoId,
     required DateTime data,
     required String hora,
     String? clienteEmail,
+    int? clienteRecepcaoId,
     Agendamento? original,
   }) async {
     await Future<void>.delayed(_latencia);
@@ -655,7 +697,12 @@ class MockAppRepository extends AppRepository {
     final cliente = _contas.where(
       (c) => c.usuario.email.toLowerCase() == clienteEmail?.trim().toLowerCase(),
     ).firstOrNull?.usuario;
-    if (original == null && cliente == null) {
+    final presencial = (_clientesPorUnidade[unidade.id] ?? const <ClienteRecepcao>[])
+        .where((c) => c.id == clienteRecepcaoId).firstOrNull;
+    if (original == null && clienteRecepcaoId != null && presencial == null) {
+      throw const RepositoryException('Escolha um cliente da sua unidade.');
+    }
+    if (original == null && cliente == null && presencial == null) {
       throw const RepositoryException('Nenhum cliente cadastrado com esse e-mail.');
     }
     if (original != null && (atual == null || !atual.ehProximo)) {
@@ -687,9 +734,12 @@ class MockAppRepository extends AppRepository {
 
     final reserva = Agendamento(
       id: atual?.id ?? _proximoIdAgendamento++,
-      usuarioId: atual?.usuarioId ?? cliente!.id,
-      clienteNome: atual?.clienteNome ?? cliente!.nome,
-      clienteTelefone: atual == null ? cliente!.telefone : atual.clienteTelefone,
+      usuarioId: atual == null && presencial == null ? cliente?.id : atual?.usuarioId,
+      clienteRecepcaoId: atual == null ? presencial?.id : atual.clienteRecepcaoId,
+      clienteNome: atual?.clienteNome ?? presencial?.nome ?? cliente!.nome,
+      clienteTelefone: atual == null
+          ? presencial?.telefone ?? cliente?.telefone
+          : atual.clienteTelefone,
       barbearia: unidade,
       barbeiro: barbeiro,
       servico: servicoReserva,
@@ -750,7 +800,7 @@ class MockAppRepository extends AppRepository {
   // ---------- Avisos ----------
   Iterable<({int id, Agendamento reserva, DateTime criadoEm})>
       get _avisosDoCliente => _avisosCancelamento.reversed.where(
-        (aviso) => aviso.reserva.usuarioId == _usuario?.id,
+        (aviso) => _usuario != null && aviso.reserva.usuarioId == _usuario!.id,
       );
 
   Iterable<Agendamento> get _reservasDosMeusAvisos {

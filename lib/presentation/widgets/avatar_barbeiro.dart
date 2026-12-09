@@ -19,17 +19,21 @@ class AvatarBarbeiro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final claro = tema.brightness == Brightness.light;
+    final cores = tema.colorScheme;
+    final destaque = claro ? cores.primary : AppColors.destaque;
     final inicial = barbeiro.nome.trim().isEmpty
         ? '?'
         : barbeiro.nome.trim().substring(0, 1).toUpperCase();
 
     final fallback = Container(
       alignment: Alignment.center,
-      color: AppColors.superficie2,
+      color: claro ? cores.primaryContainer : AppColors.superficie2,
       child: Text(
         inicial,
         style: TextStyle(
-          color: AppColors.destaque,
+          color: destaque,
           fontSize: tamanho * 0.42,
           fontWeight: FontWeight.w800,
         ),
@@ -58,7 +62,7 @@ class AvatarBarbeiro extends StatelessWidget {
       height: tamanho,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.destaque, width: 1.5),
+        border: Border.all(color: destaque, width: 1.5),
       ),
       child: ClipOval(child: imagem),
     );
