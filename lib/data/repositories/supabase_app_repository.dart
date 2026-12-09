@@ -236,11 +236,16 @@ class SupabaseAppRepository extends AppRepository {
     required Barbeiro barbeiro,
     required Servico servico,
     required DateTime data,
+    int? ignorarAgendamentoId,
   }) =>
       _tentar(() async {
         final linhas = await _db.rpc(
           'horarios_ocupados',
-          params: {'p_barbeiro_id': barbeiro.id, 'p_dia': _dataSql(data)},
+          params: {
+            'p_barbeiro_id': barbeiro.id,
+            'p_dia': _dataSql(data),
+            'p_ignorar_agendamento_id': ?ignorarAgendamentoId,
+          },
         ) as List<dynamic>;
         return calcularHorarios(
           barbearia: barbearia,
@@ -279,6 +284,24 @@ class SupabaseAppRepository extends AppRepository {
             .single();
         notifyListeners();
         return _agendamento(linha);
+      });
+
+  @override
+  Future<void> reagendar(
+    Agendamento agendamento, {
+    required DateTime data,
+    required String hora,
+  }) =>
+      _tentar(() async {
+        await _db.rpc(
+          'reagendar_agendamento',
+          params: {
+            'p_id': agendamento.id,
+            'p_inicio_anterior': agendamento.inicio.toIso8601String(),
+            'p_novo_inicio': '${_dataSql(data)}T$hora:00',
+          },
+        );
+        notifyListeners();
       });
 
   @override
@@ -330,6 +353,19 @@ class SupabaseAppRepository extends AppRepository {
   @override
   Future<void> cancelar(int agendamentoId) => _tentar(() async {
         await _db.rpc('cancelar_agendamento', params: {'p_id': agendamentoId});
+        notifyListeners();
+      });
+
+  @override
+  Future<void> registrarPresenca(
+    int agendamentoId, {
+    required bool compareceu,
+  }) =>
+      _tentar(() async {
+        await _db.rpc(
+          'registrar_presenca',
+          params: {'p_id': agendamentoId, 'p_compareceu': compareceu},
+        );
         notifyListeners();
       });
 
@@ -497,9 +533,7 @@ class SupabaseAppRepository extends AppRepository {
         preco: (l['preco'] as num).toDouble(),
       ),
       inicio: inicio,
-      status: l['status'] == 'cancelado'
-          ? StatusAgendamento.cancelado
-          : StatusAgendamento.agendado,
+      status: StatusAgendamento.values.byName(l['status'] as String),
     );
   }
 }

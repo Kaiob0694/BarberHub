@@ -5,6 +5,7 @@ import '../../core/utils/formatters.dart';
 import '../../data/models/agendamento.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
+import 'agendar_page.dart';
 
 class MeusAgendamentosPage extends StatefulWidget {
   const MeusAgendamentosPage({super.key});
@@ -61,7 +62,8 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await repository.cancelar(a.id);
-      messenger.showSnackBar(const SnackBar(content: Text('Agendamento cancelado.')));
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Agendamento cancelado.')));
     } on RepositoryException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.mensagem)));
     }
@@ -85,7 +87,8 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
         }
         final todos = snapshot.data ?? [];
         final proximos = todos.where((a) => a.ehProximo).toList();
-        final historico = todos.where((a) => !a.ehProximo).toList().reversed.toList();
+        final historico =
+            todos.where((a) => !a.ehProximo).toList().reversed.toList();
 
         if (todos.isEmpty) {
           return const Center(
@@ -114,7 +117,16 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
                 style: TextStyle(color: AppColors.suave),
               )
             else
-              for (final a in proximos) _ItemAgendamento(agendamento: a, aoCancelar: () => _cancelar(a)),
+              for (final a in proximos)
+                _ItemAgendamento(
+                  agendamento: a,
+                  aoCancelar: () => _cancelar(a),
+                  aoReagendar: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => AgendarPage.reagendar(agendamento: a),
+                    ),
+                  ),
+                ),
             if (historico.isNotEmpty) ...[
               const SizedBox(height: 22),
               const Text(
@@ -132,15 +144,24 @@ class _MeusAgendamentosPageState extends State<MeusAgendamentosPage> {
 }
 
 class _ItemAgendamento extends StatelessWidget {
-  const _ItemAgendamento({required this.agendamento, this.aoCancelar});
+  const _ItemAgendamento({
+    required this.agendamento,
+    this.aoCancelar,
+    this.aoReagendar,
+  });
 
   final Agendamento agendamento;
   final VoidCallback? aoCancelar;
+  final VoidCallback? aoReagendar;
 
   @override
   Widget build(BuildContext context) {
     final a = agendamento;
-    final cancelado = a.status == StatusAgendamento.cancelado;
+    final corStatus = switch (a.status) {
+      StatusAgendamento.agendado => AppColors.suave,
+      StatusAgendamento.concluido => AppColors.sucesso,
+      StatusAgendamento.cancelado || StatusAgendamento.falta => AppColors.erro,
+    };
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -150,42 +171,49 @@ class _ItemAgendamento extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borda),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${a.servico.nome} · ${a.barbearia.nome}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${formatarData(a.inicio)} às ${formatarHora(a.inicio)} · com ${a.barbeiro.nome}',
-                  style: const TextStyle(color: AppColors.suave, fontSize: 13),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  formatarPreco(a.preco),
-                  style: const TextStyle(
-                    color: AppColors.destaque,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
+          Text(
+            '${a.servico.nome} · ${a.barbearia.nome}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${formatarData(a.inicio)} às ${formatarHora(a.inicio)} · com ${a.barbeiro.nome}',
+            style: const TextStyle(color: AppColors.suave, fontSize: 13),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            formatarPreco(a.preco),
+            style: const TextStyle(
+              color: AppColors.destaque,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
             ),
           ),
-          if (aoCancelar != null)
-            OutlinedButton(onPressed: aoCancelar, child: const Text('Cancelar'))
+          const SizedBox(height: 8),
+          if (aoReagendar != null)
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: aoReagendar,
+                  child: const Text('Reagendar'),
+                ),
+                TextButton(
+                  onPressed: aoCancelar,
+                  child: const Text('Cancelar'),
+                ),
+              ],
+            )
           else
             Text(
-              cancelado ? 'Cancelado' : 'Concluído',
+              a.status.rotulo,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: cancelado ? const Color(0xFFF3A89D) : AppColors.sucesso,
+                color: corStatus,
               ),
             ),
         ],
