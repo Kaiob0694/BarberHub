@@ -106,12 +106,20 @@ abstract class AppRepository extends ChangeNotifier {
   /// Apaga a foto de perfil do barbeiro logado.
   Future<void> removerMinhaFoto();
 
-  // ---------- Avisos para o barbeiro ----------
-  Future<List<AvisoAgendamento>> listarAvisos({int? antesDe, int limite = 30});
+  // ---------- Avisos ----------
+  Future<List<AvisoAgendamento>> listarAvisos({
+    int? antesDe,
+    int limite = 30,
+    bool doCliente = false,
+  });
 
-  Future<bool> temAvisosNaoLidos();
+  Future<bool> temAvisosNaoLidos({bool doCliente = false});
 
-  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false});
+  Future<void> marcarAvisoLido(
+    int id, {
+    bool incluirAnteriores = false,
+    bool doCliente = false,
+  });
 
   /// Guarda o aparelho para receber a notificação de novo agendamento.
   Future<void> registrarDispositivo(String token, String plataforma);

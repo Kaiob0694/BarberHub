@@ -39,6 +39,13 @@ para habilitar o histórico do sininho. Ele mostra também os agendamentos
 existentes e guarda a leitura por reserva. Para configurar o push no Android e
 o WhatsApp, siga `CONFIGURAR_AVISOS.md`.
 
+## Avisos de cancelamento para o cliente
+Execute `supabase/avisos_cliente.sql` no **SQL Editor** após o `schema.sql` para
+habilitar o sininho do cliente. Os avisos aparecem na central quando o
+barbeiro cancela um horário. Se o projeto usa Firebase, publique a versão
+atualizada da Edge Function `avisar-barbeiro` para entregar também o push no
+Android, conforme `CONFIGURAR_AVISOS.md`.
+
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.
 Barbeiro de teste: `barbeiro@barbearia.com` / `12345678`.

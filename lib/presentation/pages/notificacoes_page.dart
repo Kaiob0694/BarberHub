@@ -9,17 +9,27 @@ import '../../data/repositories/repository_provider.dart';
 import '../widgets/mensagem_erro.dart';
 import 'dia_agenda_page.dart';
 
-class NotificacoesBarbeiroPage extends StatefulWidget {
-  const NotificacoesBarbeiroPage({super.key, required this.abrirConfiguracoes});
+class NotificacoesPage extends StatefulWidget {
+  const NotificacoesPage.barbeiro({
+    super.key,
+    required VoidCallback this.abrirConfiguracoes,
+  }) : abrirAgendamentos = null;
 
-  final VoidCallback abrirConfiguracoes;
+  const NotificacoesPage.cliente({
+    super.key,
+    required VoidCallback this.abrirAgendamentos,
+  }) : abrirConfiguracoes = null;
+
+  final VoidCallback? abrirConfiguracoes;
+  final VoidCallback? abrirAgendamentos;
+
+  bool get doCliente => abrirAgendamentos != null;
 
   @override
-  State<NotificacoesBarbeiroPage> createState() =>
-      _NotificacoesBarbeiroPageState();
+  State<NotificacoesPage> createState() => _NotificacoesPageState();
 }
 
-class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
+class _NotificacoesPageState extends State<NotificacoesPage> {
   static const _tamanhoPagina = 30;
   List<AvisoAgendamento>? _avisos;
   String? _erro;
@@ -58,6 +68,7 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
       final pagina = await repository.listarAvisos(
         antesDe: anteriores ? anterioresCarregados.last.id : null,
         limite: _tamanhoPagina + 1,
+        doCliente: widget.doCliente,
       );
       if (!mounted || requisicao != _requisicao) return;
       setState(() {
@@ -79,14 +90,25 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
     setState(() => _salvando = true);
     try {
       if (todos || !aviso.lido) {
-        await repository.marcarAvisoLido(aviso.id, incluirAnteriores: todos);
+        await repository.marcarAvisoLido(
+          aviso.id,
+          incluirAnteriores: todos,
+          doCliente: widget.doCliente,
+        );
       }
       if (!mounted || todos) return;
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => DiaAgendaPage(dia: DateUtils.dateOnly(aviso.inicio)),
-        ),
-      );
+      final abrirAgendamentos = widget.abrirAgendamentos;
+      if (abrirAgendamentos != null) {
+        Navigator.of(context).pop();
+        abrirAgendamentos();
+      } else {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                DiaAgendaPage(dia: DateUtils.dateOnly(aviso.inicio)),
+          ),
+        );
+      }
     } on RepositoryException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -104,11 +126,12 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
       appBar: AppBar(
         title: const Text('Notificações'),
         actions: [
-          IconButton(
-            tooltip: 'Configurar push e WhatsApp',
-            onPressed: widget.abrirConfiguracoes,
-            icon: const Icon(Icons.settings_outlined),
-          ),
+          if (widget.abrirConfiguracoes != null)
+            IconButton(
+              tooltip: 'Configurar push e WhatsApp',
+              onPressed: widget.abrirConfiguracoes,
+              icon: const Icon(Icons.settings_outlined),
+            ),
         ],
       ),
       body: Center(
@@ -150,12 +173,14 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
                             ),
                           ),
                       ] else if (_erro == null)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 40),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 40),
                           child: Text(
-                            'Novos agendamentos aparecerão aqui.',
+                            widget.doCliente
+                                ? 'Se o barbeiro cancelar um agendamento, o aviso aparecerá aqui.'
+                                : 'Novos agendamentos aparecerão aqui.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: AppColors.suave),
+                            style: const TextStyle(color: AppColors.suave),
                           ),
                         ),
                     ],
@@ -167,11 +192,12 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
   }
 
   Widget _item(AvisoAgendamento aviso) {
-    final cliente = aviso.clienteNome.trim();
+    final nome = (aviso.barbeiroNome ?? aviso.clienteNome).trim();
     final criado = aviso.criadoEm.toLocal();
-    final situacao = aviso.status == StatusAgendamento.agendado
-        ? ''
-        : ' · ${aviso.status.rotulo}';
+    final situacao =
+        widget.doCliente || aviso.status == StatusAgendamento.agendado
+            ? ''
+            : ' · ${aviso.status.rotulo}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -187,12 +213,15 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
             leading: CircleAvatar(
               backgroundColor: AppColors.borda,
               foregroundColor: AppColors.destaque,
-              child: Text(cliente.isEmpty
-                  ? '?'
-                  : cliente.characters.first.toUpperCase()),
+              child: widget.doCliente
+                  ? const Icon(Icons.event_busy_outlined, size: 20)
+                  : Text(
+                      nome.isEmpty ? '?' : nome.characters.first.toUpperCase()),
             ),
             title: Text(
-              '${aviso.clienteNome} agendou com você',
+              widget.doCliente
+                  ? '${aviso.barbeiroNome ?? 'O barbeiro'} cancelou seu agendamento'
+                  : '${aviso.clienteNome} agendou com você',
               style: TextStyle(
                 fontWeight: aviso.lido ? FontWeight.w500 : FontWeight.w700,
               ),
@@ -201,13 +230,18 @@ class _NotificacoesBarbeiroPageState extends State<NotificacoesBarbeiroPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(aviso.servicoNome),
+                Text(
+                  aviso.barbeariaNome == null
+                      ? aviso.servicoNome
+                      : '${aviso.servicoNome} · ${aviso.barbeariaNome}',
+                ),
                 Text(
                   '${formatarData(aviso.inicio)} às ${formatarHora(aviso.inicio)}$situacao',
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Reserva feita em ${formatarData(criado)} às ${formatarHora(criado)}',
+                  '${widget.doCliente ? 'Cancelado' : 'Reserva feita'} '
+                  'em ${formatarData(criado)} às ${formatarHora(criado)}',
                   style: const TextStyle(color: AppColors.suave, fontSize: 12),
                 ),
               ],

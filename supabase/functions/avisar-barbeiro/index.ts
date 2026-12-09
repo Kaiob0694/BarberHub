@@ -1,7 +1,7 @@
-// BarberHub: avisa o barbeiro quando um cliente agenda.
+// BarberHub: avisa o barbeiro quando um cliente agenda e o cliente quando o barbeiro cancela.
 //   - notificação no app (Firebase Cloud Messaging, API HTTP v1)
 //   - mensagem de WhatsApp (WhatsApp Business Cloud API, mensagem modelo)
-// Quem chama é o gatilho do banco (supabase/avisos_barbeiro.sql).
+// Chamado pelos gatilhos em supabase/avisos_barbeiro.sql e supabase/avisos_cliente.sql.
 // Segredos necessários: veja CONFIGURAR_AVISOS.md.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -75,15 +75,19 @@ async function tokenGoogle(conta: ContaGoogle): Promise<string> {
   return dados.access_token as string;
 }
 
-async function enviarPush(ag: Agendamento, barbeiro: Barbeiro): Promise<string> {
+async function enviarPush(
+  usuarioId: string | null,
+  agendamentoId: number,
+  notification: { title: string; body: string },
+): Promise<string> {
   const bruto = Deno.env.get("FIREBASE_SERVICE_ACCOUNT");
   if (!bruto) return "push ignorado: FIREBASE_SERVICE_ACCOUNT não configurado";
-  if (!barbeiro.usuario_id) return "push ignorado: barbeiro sem conta de login";
+  if (!usuarioId) return "push ignorado: destinatário sem conta de login";
 
   const { data: aparelhos, error } = await supabase
     .from("dispositivos")
     .select("token")
-    .eq("usuario_id", barbeiro.usuario_id);
+    .eq("usuario_id", usuarioId);
   if (error) throw new Error(`Erro ao buscar aparelhos: ${error.message}`);
   if (!aparelhos || aparelhos.length === 0) {
     return "push ignorado: nenhum aparelho registrado";
@@ -105,11 +109,8 @@ async function enviarPush(ag: Agendamento, barbeiro: Barbeiro): Promise<string> 
       body: JSON.stringify({
         message: {
           token,
-          notification: {
-            title: "Novo agendamento",
-            body: `${limpar(ag.cliente_nome)} · ${formatarData(ag.inicio)} às ${formatarHora(ag.inicio)}`,
-          },
-          data: { agendamento_id: String(ag.id) },
+          notification,
+          data: { agendamento_id: String(agendamentoId) },
           android: { priority: "HIGH" },
         },
       }),
@@ -185,12 +186,18 @@ Deno.serve(async (req) => {
   }
 
   let agendamentoId: number;
+  let evento: unknown;
   try {
-    agendamentoId = Number((await req.json()).agendamento_id);
+    const dados = await req.json();
+    agendamentoId = Number(dados.agendamento_id);
+    evento = dados.evento;
   } catch {
     return new Response("Corpo inválido", { status: 400 });
   }
-  if (!Number.isInteger(agendamentoId)) return new Response("agendamento_id inválido", { status: 400 });
+  if (!Number.isSafeInteger(agendamentoId) || agendamentoId <= 0) return new Response("agendamento_id inválido", { status: 400 });
+  if (evento !== undefined && evento !== "cancelamento_barbeiro") {
+    return new Response("Evento inválido", { status: 400 });
+  }
 
   const { data: ag } = await supabase
     .from("agendamentos")
@@ -198,7 +205,36 @@ Deno.serve(async (req) => {
     .eq("id", agendamentoId)
     .maybeSingle<Agendamento>();
   if (!ag) return Response.json({ ok: false, motivo: "agendamento não encontrado" }, { status: 404 });
-  if (ag.status !== "agendado") return Response.json({ ok: true, motivo: "agendamento não está ativo" });
+  const cancelamento = evento === "cancelamento_barbeiro";
+  if (ag.status !== (cancelamento ? "cancelado" : "agendado")) {
+    return Response.json({ ok: true, motivo: "status incompatível com o aviso" });
+  }
+
+  if (cancelamento) {
+    // A central só cria esse registro quando quem cancelou foi o barbeiro.
+    const { data: aviso, error } = await supabase
+      .from("avisos_cliente")
+      .select("cliente_id")
+      .eq("agendamento_id", ag.id)
+      .maybeSingle();
+    if (error) {
+      console.error(`falha ao buscar aviso do agendamento ${ag.id}`, error.message);
+      return Response.json({ ok: false, motivo: "falha ao consultar aviso" }, { status: 500 });
+    }
+    if (!aviso) return Response.json({ ok: true, motivo: "cancelamento sem aviso ao cliente" });
+
+    try {
+      const push = await enviarPush(aviso.cliente_id, ag.id, {
+        title: "Agendamento cancelado",
+        body: "O barbeiro cancelou um horário. Abra o BarberHub para ver os detalhes.",
+      });
+      console.log(`cancelamento ${ag.id}`, JSON.stringify({ push }));
+      return Response.json({ ok: true, push });
+    } catch (error) {
+      console.error(`cancelamento ${ag.id}`, error);
+      return Response.json({ ok: false, motivo: "falha no push do cancelamento" }, { status: 502 });
+    }
+  }
 
   const { data: barbeiro } = await supabase
     .from("barbeiros")
@@ -209,7 +245,10 @@ Deno.serve(async (req) => {
 
   // Os dois canais são independentes: se um falhar, o outro ainda é enviado.
   const [push, whatsapp] = await Promise.allSettled([
-    enviarPush(ag, barbeiro),
+    enviarPush(barbeiro.usuario_id, ag.id, {
+      title: "Novo agendamento",
+      body: `${limpar(ag.cliente_nome)} · ${formatarData(ag.inicio)} às ${formatarHora(ag.inicio)}`,
+    }),
     enviarWhatsapp(ag, barbeiro),
   ]);
 

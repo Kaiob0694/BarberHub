@@ -9,6 +9,8 @@ class AvisoAgendamento {
     required this.criadoEm,
     required this.status,
     required this.lido,
+    this.barbeiroNome,
+    this.barbeariaNome,
   });
 
   final int id;
@@ -18,4 +20,6 @@ class AvisoAgendamento {
   final DateTime criadoEm;
   final StatusAgendamento status;
   final bool lido;
+  final String? barbeiroNome;
+  final String? barbeariaNome;
 }
