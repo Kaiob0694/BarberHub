@@ -15,16 +15,34 @@ import '../widgets/opcao_chip.dart';
 
 class AgendarPage extends StatefulWidget {
   const AgendarPage({super.key, required this.barbearia, this.servicoInicial})
-      : agendamentoOriginal = null;
+      : agendamentoOriginal = null,
+        pelaRecepcao = false,
+        dataInicial = null,
+        barbeiroInicial = null;
 
   AgendarPage.reagendar({super.key, required Agendamento agendamento})
       : barbearia = agendamento.barbearia,
         servicoInicial = agendamento.servico,
-        agendamentoOriginal = agendamento;
+        agendamentoOriginal = agendamento,
+        pelaRecepcao = false,
+        dataInicial = null,
+        barbeiroInicial = null;
+
+  const AgendarPage.recepcao({
+    super.key,
+    required this.barbearia,
+    required this.dataInicial,
+    this.agendamentoOriginal,
+    this.barbeiroInicial,
+  })  : servicoInicial = null,
+        pelaRecepcao = true;
 
   final Barbearia barbearia;
   final Servico? servicoInicial;
   final Agendamento? agendamentoOriginal;
+  final bool pelaRecepcao;
+  final DateTime? dataInicial;
+  final Barbeiro? barbeiroInicial;
 
   @override
   State<AgendarPage> createState() => _AgendarPageState();
@@ -35,6 +53,8 @@ class _AgendarPageState extends State<AgendarPage> {
   Barbeiro? _barbeiro;
   DateTime? _data;
   String? _hora;
+  String _clienteEmail = '';
+  static final _formatoEmail = RegExp(r'^[^@\s]+@[^@\s]+$');
 
   List<String>? _horarios;
   bool _carregandoHorarios = false;
@@ -47,14 +67,15 @@ class _AgendarPageState extends State<AgendarPage> {
   @override
   void initState() {
     super.initState();
-    _servico = widget.servicoInicial;
     final original = widget.agendamentoOriginal;
-    if (original != null) {
-      _barbeiro = original.barbeiro;
-      final dia = DateUtils.dateOnly(original.inicio);
-      if (_dias.contains(dia)) {
+    _servico = original?.servico ?? widget.servicoInicial;
+    _barbeiro = original?.barbeiro ?? widget.barbeiroInicial;
+    final inicio = original?.inicio ?? widget.dataInicial;
+    if (inicio != null) {
+      final dia = DateUtils.dateOnly(inicio);
+      if (widget.pelaRecepcao ? _dataPermitida(dia) : _dias.contains(dia)) {
         _data = dia;
-        _carregarHorarios();
+        if (_barbeiro != null && _servico != null) _carregarHorarios();
       }
     }
   }
@@ -70,25 +91,59 @@ class _AgendarPageState extends State<AgendarPage> {
     return lista;
   }
 
+  DateTime get _hoje => DateUtils.dateOnly(DateTime.now());
+  DateTime get _ultimaData => DateUtils.addDaysToDate(_hoje, 60);
+
+  bool _dataPermitida(DateTime dia) =>
+      !dia.isBefore(_hoje) &&
+      !dia.isAfter(_ultimaData) &&
+      widget.barbearia.diasAbertos.contains(dia.weekday);
+
+  Future<void> _escolherData() async {
+    final data = await showDatePicker(
+      context: context,
+      initialDate: _data,
+      firstDate: _hoje,
+      lastDate: _ultimaData,
+      selectableDayPredicate: _dataPermitida,
+      helpText: 'Escolher data do agendamento',
+      cancelText: 'Voltar',
+      confirmText: 'Selecionar',
+    );
+    if (!mounted || data == null) return;
+    setState(() {
+      _data = data;
+      _erro = null;
+    });
+    _carregarHorarios();
+  }
+
+  bool get _emailNecessario =>
+      widget.pelaRecepcao && widget.agendamentoOriginal == null;
+
   bool get _podeConfirmar =>
       _servico != null &&
       _barbeiro != null &&
       _data != null &&
       _hora != null &&
+      (!_emailNecessario || _formatoEmail.hasMatch(_clienteEmail)) &&
       !_confirmando;
 
-  Future<void> _carregarHorarios() async {
+  Future<void> _carregarHorarios({String? manterHora}) async {
+    final minhaRequisicao = ++_requisicao;
     _hora = null;
     final servico = _servico;
     final barbeiro = _barbeiro;
     final data = _data;
 
     if (servico == null || barbeiro == null || data == null) {
-      setState(() => _horarios = null);
+      setState(() {
+        _horarios = null;
+        _carregandoHorarios = false;
+      });
       return;
     }
 
-    final minhaRequisicao = ++_requisicao;
     setState(() => _carregandoHorarios = true);
 
     List<String> livres;
@@ -100,8 +155,16 @@ class _AgendarPageState extends State<AgendarPage> {
         data: data,
         ignorarAgendamentoId: widget.agendamentoOriginal?.id,
       );
+      if (widget.pelaRecepcao && DateUtils.isSameDay(data, _ultimaData)) {
+        final limite =
+            formatarHora(DateTime.now().add(const Duration(days: 60)));
+        livres = livres.where((hora) => hora.compareTo(limite) <= 0).toList();
+      }
       final original = widget.agendamentoOriginal;
-      if (original != null && DateUtils.isSameDay(original.inicio, data)) {
+      if (original != null &&
+          barbeiro.id == original.barbeiro.id &&
+          servico.id == original.servico.id &&
+          DateUtils.isSameDay(original.inicio, data)) {
         livres = livres
             .where((hora) => hora != formatarHora(original.inicio))
             .toList();
@@ -119,6 +182,7 @@ class _AgendarPageState extends State<AgendarPage> {
     if (!mounted || minhaRequisicao != _requisicao) return; // resposta antiga
     setState(() {
       _horarios = livres;
+      _hora = livres.contains(manterHora) ? manterHora : null;
       _carregandoHorarios = false;
     });
   }
@@ -135,6 +199,25 @@ class _AgendarPageState extends State<AgendarPage> {
 
     try {
       final original = widget.agendamentoOriginal;
+      if (widget.pelaRecepcao) {
+        final data = _data!;
+        final hora = _hora!;
+        await repository.salvarAgendamentoRecepcao(
+          barbeiroId: _barbeiro!.id,
+          servicoId: _servico!.id,
+          data: data,
+          hora: hora,
+          clienteEmail: _emailNecessario ? _clienteEmail : null,
+          original: original,
+        );
+        if (!mounted) return;
+        navigator.pop(data);
+        final acao = original == null ? 'Agendado' : 'Reagendado';
+        messenger.showSnackBar(SnackBar(
+          content: Text('$acao para ${formatarData(data)} às $hora.'),
+        ));
+        return;
+      }
       if (original != null) {
         final data = _data!;
         final hora = _hora!;
@@ -172,7 +255,7 @@ class _AgendarPageState extends State<AgendarPage> {
         _erro = e.mensagem;
         _confirmando = false;
       });
-      _carregarHorarios();
+      _carregarHorarios(manterHora: widget.pelaRecepcao ? _hora : null);
     }
   }
 
@@ -253,7 +336,7 @@ class _AgendarPageState extends State<AgendarPage> {
     final horarios = _horarios ?? [];
     if (horarios.isEmpty) {
       return Text(
-        widget.agendamentoOriginal == null
+        widget.agendamentoOriginal == null || widget.pelaRecepcao
             ? 'Sem horários livres neste dia. Tente outra data ou outro barbeiro.'
             : 'Sem outros horários livres neste dia. Tente outra data.',
         style: const TextStyle(color: AppColors.suave),
@@ -279,97 +362,142 @@ class _AgendarPageState extends State<AgendarPage> {
   Widget build(BuildContext context) {
     final b = widget.barbearia;
     final original = widget.agendamentoOriginal;
+    final servicos = [
+      for (final s in b.servicos)
+        if (original != null && s.id == original.servico.id)
+          original.servico
+        else
+          s,
+    ];
 
     return Scaffold(
       appBar: AppBar(title: Text(b.nome)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            original == null ? 'Novo agendamento' : 'Reagendar',
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: widget.pelaRecepcao ? 720 : double.infinity,
           ),
-          if (_erro != null) ...[
-            const SizedBox(height: 14),
-            MensagemErro(_erro!),
-          ],
-          if (original != null) ...[
-            const SizedBox(height: 8),
-            Text('${original.servico.nome} · ${original.barbeiro.nome}'),
-            Text(
-              'Horário atual: ${formatarData(original.inicio)} '
-              'às ${formatarHora(original.inicio)}',
-              style: const TextStyle(color: AppColors.suave),
-            ),
-          ] else ...[
-            _titulo('Serviço'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in b.servicos)
-                  OpcaoChip(
-                    texto:
-                        '${s.nome} · ${s.duracaoMin} min · ${formatarPreco(s.preco)}',
-                    selecionado: _servico?.id == s.id,
-                    aoSelecionar: () {
-                      setState(() {
-                        _servico = s;
-                        _erro = null;
-                      });
-                      _carregarHorarios();
-                    },
-                  ),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                original == null ? 'Novo agendamento' : 'Reagendar',
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              ),
+              if (_erro != null) ...[
+                const SizedBox(height: 14),
+                MensagemErro(_erro!),
               ],
-            ),
-            _titulo('Barbeiro'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final barbeiro in b.barbeiros)
-                  OpcaoBarbeiro(
-                    barbeiro: barbeiro,
-                    selecionado: _barbeiro?.id == barbeiro.id,
-                    aoSelecionar: () {
-                      setState(() {
-                        _barbeiro = barbeiro;
-                        _erro = null;
-                      });
-                      _carregarHorarios();
-                    },
+              if (_emailNecessario) ...[
+                _titulo('Cliente'),
+                TextField(
+                  enabled: !_confirmando,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textCapitalization: TextCapitalization.none,
+                  decoration: const InputDecoration(
+                    labelText: 'E-mail do cliente',
+                    hintText: 'E-mail cadastrado no BarberHub',
                   ),
+                  onChanged: (valor) =>
+                      setState(() => _clienteEmail = valor.trim()),
+                ),
               ],
-            ),
-          ],
-          _titulo('Data'),
-          SizedBox(
-            height: 64,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _dias.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, i) => _blocoDia(_dias[i]),
-            ),
-          ),
-          _titulo('Horário'),
-          _blocoHorarios(),
-          const SizedBox(height: 28),
-          FilledButton(
-            onPressed: _podeConfirmar ? _confirmar : null,
-            child: _confirmando
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  )
-                : Text(
-                    original == null
-                        ? 'Confirmar agendamento'
-                        : 'Confirmar novo horário',
+              if (original != null) ...[
+                const SizedBox(height: 8),
+                if (widget.pelaRecepcao) Text(original.clienteNome),
+                Text('${original.servico.nome} · ${original.barbeiro.nome}'),
+                Text(
+                  'Horário atual: ${formatarData(original.inicio)} '
+                  'às ${formatarHora(original.inicio)}',
+                  style: const TextStyle(color: AppColors.suave),
+                ),
+              ],
+              if (original == null || widget.pelaRecepcao) ...[
+                _titulo('Serviço'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in servicos)
+                      OpcaoChip(
+                        texto:
+                            '${s.nome} · ${s.duracaoMin} min · ${formatarPreco(s.preco)}',
+                        selecionado: _servico?.id == s.id,
+                        aoSelecionar: () {
+                          if (_confirmando) return;
+                          setState(() {
+                            _servico = s;
+                            _erro = null;
+                          });
+                          _carregarHorarios();
+                        },
+                      ),
+                  ],
+                ),
+                _titulo('Barbeiro'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final barbeiro in b.barbeiros)
+                      OpcaoBarbeiro(
+                        barbeiro: barbeiro,
+                        selecionado: _barbeiro?.id == barbeiro.id,
+                        aoSelecionar: () {
+                          if (_confirmando) return;
+                          setState(() {
+                            _barbeiro = barbeiro;
+                            _erro = null;
+                          });
+                          _carregarHorarios();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              _titulo('Data'),
+              if (widget.pelaRecepcao)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _confirmando ? null : _escolherData,
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(
+                        _data == null ? 'Escolher data' : formatarData(_data!)),
                   ),
+                )
+              else
+                SizedBox(
+                  height: 64,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _dias.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) => _blocoDia(_dias[i]),
+                  ),
+                ),
+              _titulo('Horário'),
+              _blocoHorarios(),
+              const SizedBox(height: 28),
+              FilledButton(
+                onPressed: _podeConfirmar ? _confirmar : null,
+                child: _confirmando
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : Text(
+                        original == null
+                            ? 'Confirmar agendamento'
+                            : 'Confirmar novo horário',
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -103,6 +103,15 @@ abstract class AppRepository extends ChangeNotifier {
 
   Future<Map<int, Expediente>> expedientesDosBarbeiros(Iterable<int> ids);
 
+  Future<void> salvarAgendamentoRecepcao({
+    required int barbeiroId,
+    required int servicoId,
+    required DateTime data,
+    required String hora,
+    String? clienteEmail,
+    Agendamento? original,
+  });
+
   /// Turnos nulos restauram o expediente da barbearia.
   Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos);
 

@@ -317,14 +317,21 @@ class SupabaseAppRepository extends AppRepository {
     required String hora,
   }) =>
       _tentar(() async {
-        await _db.rpc(
-          'reagendar_agendamento',
-          params: {
-            'p_id': agendamento.id,
-            'p_inicio_anterior': agendamento.inicio.toIso8601String(),
-            'p_novo_inicio': '${_dataSql(data)}T$hora:00',
-          },
-        );
+        final parametros = {
+          'p_id': agendamento.id,
+          'p_inicio_anterior': agendamento.inicio.toIso8601String(),
+          'p_novo_inicio': '${_dataSql(data)}T$hora:00',
+        };
+        try {
+          await _db.rpc('reagendar_agendamento', params: {
+            ...parametros,
+            'p_barbeiro_anterior_id': agendamento.barbeiro.id,
+            'p_servico_anterior_id': agendamento.servico.id,
+          });
+        } on PostgrestException catch (e) {
+          if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+          await _db.rpc('reagendar_agendamento', params: parametros);
+        }
         notifyListeners();
       });
 
@@ -444,6 +451,29 @@ class SupabaseAppRepository extends AppRepository {
           return <int, Expediente>{};
         }
       });
+
+  @override
+  Future<void> salvarAgendamentoRecepcao({
+    required int barbeiroId,
+    required int servicoId,
+    required DateTime data,
+    required String hora,
+    String? clienteEmail,
+    Agendamento? original,
+  }) => _tentar(() async {
+    _unidadeDaRecepcao();
+    await _db.rpc('salvar_agendamento_recepcao', params: {
+      'p_barbeiro_id': barbeiroId,
+      'p_servico_id': servicoId,
+      'p_inicio': '${_dataSql(data)}T$hora:00',
+      'p_cliente_email': ?clienteEmail,
+      'p_agendamento_id': ?original?.id,
+      'p_inicio_anterior': ?original?.inicio.toIso8601String(),
+      'p_barbeiro_anterior_id': ?original?.barbeiro.id,
+      'p_servico_anterior_id': ?original?.servico.id,
+    });
+    notifyListeners();
+  });
 
   @override
   Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos) =>
