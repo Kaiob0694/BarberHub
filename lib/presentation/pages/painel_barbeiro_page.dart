@@ -4,8 +4,12 @@ import 'package:flutter/services.dart';
 import '../../core/avisos_push.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/whatsapp.dart';
+import '../../data/models/barbeiro.dart';
+import '../../data/models/perfil_barbeiro.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
+import '../state/abas.dart';
+import '../widgets/cabecalho_barbeiro.dart';
 import '../widgets/calendario_mes.dart';
 import '../widgets/mensagem_erro.dart';
 import 'dia_agenda_page.dart';
@@ -27,6 +31,8 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   Map<int, int>? _marcados;
   String? _erro;
   int _requisicao = 0;
+  PerfilBarbeiro? _perfil;
+  int _requisicaoPerfil = 0;
 
   // Avisos de novo agendamento (notificação no app + WhatsApp).
   String? _whatsapp;
@@ -44,7 +50,8 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   void initState() {
     super.initState();
     repository.addListener(_atualizarPainel);
-    _atualizarPainel();
+    abaBarbeiro.addListener(_aoMudarAba);
+    _atualizarPagina();
     _prepararAvisos();
   }
 
@@ -63,6 +70,25 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
     final status = await AvisosPush.iniciar();
     if (!mounted) return;
     setState(() => _statusPush = status);
+  }
+
+  void _aoMudarAba() {
+    if (abaBarbeiro.value == 0) _carregarPerfil();
+  }
+
+  Future<void> _carregarPerfil() async {
+    final requisicao = ++_requisicaoPerfil;
+    try {
+      final perfil = await repository.meuPerfilBarbeiro();
+      if (!mounted || requisicao != _requisicaoPerfil) return;
+      setState(() => _perfil = perfil);
+    } on RepositoryException {
+      // O nome da sessão continua disponível quando a consulta falha.
+    }
+  }
+
+  Future<void> _atualizarPagina() async {
+    await Future.wait([_carregarPerfil(), _atualizarPainel()]);
   }
 
   Future<void> _atualizarPainel() async {
@@ -133,6 +159,7 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   @override
   void dispose() {
     repository.removeListener(_atualizarPainel);
+    abaBarbeiro.removeListener(_aoMudarAba);
     super.dispose();
   }
 
@@ -174,10 +201,13 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   Widget build(BuildContext context) {
     final marcados = _marcados;
     final total = marcados?.values.fold<int>(0, (soma, n) => soma + n);
+    final usuario = repository.usuarioAtual;
+    final barbeiro = _perfil?.barbeiro ??
+        (usuario == null ? null : Barbeiro(id: 0, nome: usuario.nome));
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Agenda · ${repository.usuarioAtual?.nome ?? ''}'),
+        title: const Text('Agenda'),
         actions: [
           IconButton(
             tooltip: _temAvisosNaoLidos
@@ -193,7 +223,7 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
           IconButton(
             tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
-            onPressed: _atualizarPainel,
+            onPressed: _atualizarPagina,
           ),
         ],
       ),
@@ -201,11 +231,18 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: RefreshIndicator(
-            onRefresh: _atualizarPainel,
+            onRefresh: _atualizarPagina,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
+                if (barbeiro != null) ...[
+                  CabecalhoBarbeiro(
+                    barbeiro: barbeiro,
+                    barbearia: _perfil?.barbearia.nome,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (_erro != null) MensagemErro(_erro!),
                 if (_whatsappCarregado && _whatsapp == null)
                   _lembreteWhatsapp(),

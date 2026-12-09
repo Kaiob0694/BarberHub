@@ -8,7 +8,7 @@ import '../../data/models/perfil_barbeiro.dart';
 import '../../data/repositories/app_repository.dart';
 import '../../data/repositories/repository_provider.dart';
 import '../state/abas.dart';
-import '../widgets/avatar_barbeiro.dart';
+import '../widgets/cabecalho_barbeiro.dart';
 import '../widgets/info_linha.dart';
 import '../widgets/mensagem_erro.dart';
 import 'login_page.dart';
@@ -164,78 +164,31 @@ class _PerfilBarbeiroPageState extends State<PerfilBarbeiroPage> {
     final usuario = repository.usuarioAtual;
 
     return [
-      const SizedBox(height: 8),
-      Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AvatarBarbeiro(barbeiro: barbeiro, tamanho: 150),
-            if (_enviando)
-              Container(
-                width: 150,
-                height: 150,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.black54,
-                ),
-                child: const Center(child: CircularProgressIndicator()),
-              ),
-            Positioned(
-              right: 2,
-              bottom: 2,
-              child: Material(
-                color: AppColors.destaque,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: _enviando ? null : _escolherFoto,
-                  child: const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: Icon(
-                      Icons.photo_camera_outlined,
-                      size: 22,
-                      color: AppColors.textoSobreDestaque,
-                    ),
-                  ),
-                ),
-              ),
+      CabecalhoBarbeiro(
+        barbeiro: barbeiro,
+        barbearia: perfil.barbearia.nome,
+        enviandoFoto: _enviando,
+        acoes: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 16),
-      Text(
-        barbeiro.nome,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        perfil.barbearia.nome,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.suave),
-      ),
-      const SizedBox(height: 20),
-      FilledButton.icon(
-        onPressed: _enviando ? null : _escolherFoto,
-        icon: const Icon(Icons.add_a_photo_outlined),
-        label: Text(barbeiro.temFoto ? 'Trocar foto' : 'Escolher foto'),
-      ),
-      if (barbeiro.temFoto) ...[
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-          onPressed: _enviando ? null : _removerFoto,
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('Remover foto'),
-        ),
-      ],
-      const SizedBox(height: 8),
-      const Text(
-        'Apenas 1 foto por barbeiro. Ela aparece para os clientes na página '
-        'da barbearia e na hora de escolher com quem agendar.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.suave, fontSize: 12),
+            onPressed: _enviando ? null : _escolherFoto,
+            icon: const Icon(Icons.photo_camera_outlined, size: 18),
+            label: Text(barbeiro.temFoto ? 'Trocar foto' : 'Escolher foto'),
+          ),
+          if (barbeiro.temFoto)
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                foregroundColor: AppColors.suave,
+              ),
+              onPressed: _enviando ? null : _removerFoto,
+              child: const Text('Remover foto'),
+            ),
+        ],
       ),
       const SizedBox(height: 24),
       Container(
@@ -248,10 +201,6 @@ class _PerfilBarbeiroPageState extends State<PerfilBarbeiroPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            InfoLinha(
-              icone: Icons.storefront_outlined,
-              texto: perfil.barbearia.nome,
-            ),
             InfoLinha(
               icone: Icons.place_outlined,
               texto: '${perfil.barbearia.endereco} · ${perfil.barbearia.cidade}',
