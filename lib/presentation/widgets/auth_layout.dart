@@ -89,16 +89,23 @@ class AuthHero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          nomeApp.toUpperCase(),
-          style: const TextStyle(
-            color: AppColors.destaque,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            fontSize: 13,
+        Image.asset(
+          'assets/images/logo.png',
+          height: compacto ? 150 : 240,
+          fit: BoxFit.contain,
+          semanticLabel: nomeApp,
+          // Se a imagem não carregar, volta a mostrar o nome em texto.
+          errorBuilder: (_, __, ___) => Text(
+            nomeApp.toUpperCase(),
+            style: const TextStyle(
+              color: AppColors.destaque,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2,
+              fontSize: 13,
+            ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
         Text.rich(
           TextSpan(
             style: TextStyle(
