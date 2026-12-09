@@ -9,6 +9,7 @@ import '../../data/repositories/repository_provider.dart';
 import '../widgets/calendario_mes.dart';
 import '../widgets/mensagem_erro.dart';
 import 'dia_agenda_page.dart';
+import 'notificacoes_barbeiro_page.dart';
 
 /// Painel do barbeiro: calendário do mês com os dias que têm clientes marcados.
 /// Tocar em um dia abre os agendamentos dele.
@@ -31,6 +32,8 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   String? _whatsapp;
   bool _whatsappCarregado = false;
   StatusPush _statusPush = StatusPush.indisponivel;
+  bool _temAvisosNaoLidos = false;
+  int _requisicaoAvisos = 0;
 
   static DateTime _mesAtual() {
     final agora = DateTime.now();
@@ -40,8 +43,8 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
   @override
   void initState() {
     super.initState();
-    repository.addListener(_carregar);
-    _carregar();
+    repository.addListener(_atualizarPainel);
+    _atualizarPainel();
     _prepararAvisos();
   }
 
@@ -62,16 +65,42 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
     setState(() => _statusPush = status);
   }
 
+  Future<void> _atualizarPainel() async {
+    await Future.wait([_carregar(), _atualizarSininho()]);
+  }
+
+  Future<void> _atualizarSininho() async {
+    final requisicao = ++_requisicaoAvisos;
+    try {
+      final temNaoLidos = await repository.temAvisosNaoLidos();
+      if (!mounted || requisicao != _requisicaoAvisos) return;
+      setState(() => _temAvisosNaoLidos = temNaoLidos);
+    } on RepositoryException {
+      // A central mostra o erro e permite tentar novamente.
+    }
+  }
+
+  Future<void> _abrirNotificacoes() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NotificacoesBarbeiroPage(
+          abrirConfiguracoes: _abrirConfiguracoesAvisos,
+        ),
+      ),
+    );
+    if (mounted) _atualizarSininho();
+  }
+
   String get _textoPush => switch (_statusPush) {
-        StatusPush.ativo => 'Notificação no app: ativada neste aparelho.',
+        StatusPush.ativo => 'Push no Android: ativo neste aparelho.',
         StatusPush.permissaoNegada =>
-          'Notificação no app: permissão negada. Ative nas configurações do Android.',
-        StatusPush.erro => 'Notificação no app: não foi possível ativar agora.',
+          'Push no Android: permissão negada. Ative nas configurações do Android.',
+        StatusPush.erro => 'Push no Android: não foi possível ativar agora.',
         StatusPush.indisponivel =>
-          'Notificação no app: indisponível nesta versão do app.',
+          'Push no Android: indisponível nesta versão do app.',
       };
 
-  Future<void> _abrirAvisos() async {
+  Future<void> _abrirConfiguracoesAvisos() async {
     final numero = await showDialog<String>(
       context: context,
       builder: (_) => _DialogoAvisos(
@@ -103,7 +132,7 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
 
   @override
   void dispose() {
-    repository.removeListener(_carregar);
+    repository.removeListener(_atualizarPainel);
     super.dispose();
   }
 
@@ -151,14 +180,20 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
         title: Text('Agenda · ${repository.usuarioAtual?.nome ?? ''}'),
         actions: [
           IconButton(
-            tooltip: 'Avisos de novos agendamentos',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: _abrirAvisos,
+            tooltip: _temAvisosNaoLidos
+                ? 'Notificações não lidas'
+                : 'Notificações',
+            icon: Badge(
+              backgroundColor: AppColors.destaque,
+              isLabelVisible: _temAvisosNaoLidos,
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: _abrirNotificacoes,
           ),
           IconButton(
             tooltip: 'Atualizar',
             icon: const Icon(Icons.refresh),
-            onPressed: _carregar,
+            onPressed: _atualizarPainel,
           ),
         ],
       ),
@@ -166,7 +201,7 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: RefreshIndicator(
-            onRefresh: _carregar,
+            onRefresh: _atualizarPainel,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -220,7 +255,10 @@ class _PainelBarbeiroPageState extends State<PainelBarbeiroPage> {
               style: TextStyle(fontSize: 13),
             ),
           ),
-          TextButton(onPressed: _abrirAvisos, child: const Text('Cadastrar')),
+          TextButton(
+            onPressed: _abrirConfiguracoesAvisos,
+            child: const Text('Cadastrar'),
+          ),
         ],
       ),
     );
@@ -262,15 +300,15 @@ class _DialogoAvisosState extends State<_DialogoAvisos> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Avisos de novos agendamentos'),
+      title: const Text('Configurar avisos'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Quando um cliente agendar com você, chega uma notificação no app '
-              'e uma mensagem no WhatsApp com o nome do cliente, a data e a hora.',
+              'Receba avisos de novos agendamentos por push no Android e, '
+              'se cadastrar seu número, por WhatsApp.',
               style: TextStyle(color: AppColors.suave, fontSize: 13),
             ),
             const SizedBox(height: 16),
