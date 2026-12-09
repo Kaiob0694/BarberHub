@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../data/models/agendamento.dart';
 import '../../data/models/barbearia.dart';
 import '../../data/models/barbeiro.dart';
 import '../../data/models/servico.dart';
@@ -13,10 +14,17 @@ import '../widgets/opcao_barbeiro.dart';
 import '../widgets/opcao_chip.dart';
 
 class AgendarPage extends StatefulWidget {
-  const AgendarPage({super.key, required this.barbearia, this.servicoInicial});
+  const AgendarPage({super.key, required this.barbearia, this.servicoInicial})
+      : agendamentoOriginal = null;
+
+  AgendarPage.reagendar({super.key, required Agendamento agendamento})
+      : barbearia = agendamento.barbearia,
+        servicoInicial = agendamento.servico,
+        agendamentoOriginal = agendamento;
 
   final Barbearia barbearia;
   final Servico? servicoInicial;
+  final Agendamento? agendamentoOriginal;
 
   @override
   State<AgendarPage> createState() => _AgendarPageState();
@@ -40,6 +48,15 @@ class _AgendarPageState extends State<AgendarPage> {
   void initState() {
     super.initState();
     _servico = widget.servicoInicial;
+    final original = widget.agendamentoOriginal;
+    if (original != null) {
+      _barbeiro = original.barbeiro;
+      final dia = DateUtils.dateOnly(original.inicio);
+      if (_dias.contains(dia)) {
+        _data = dia;
+        _carregarHorarios();
+      }
+    }
   }
 
   /// Próximos 14 dias em que a barbearia abre.
@@ -81,7 +98,14 @@ class _AgendarPageState extends State<AgendarPage> {
         barbeiro: barbeiro,
         servico: servico,
         data: data,
+        ignorarAgendamentoId: widget.agendamentoOriginal?.id,
       );
+      final original = widget.agendamentoOriginal;
+      if (original != null && DateUtils.isSameDay(original.inicio, data)) {
+        livres = livres
+            .where((hora) => hora != formatarHora(original.inicio))
+            .toList();
+      }
     } on RepositoryException catch (e) {
       if (!mounted || minhaRequisicao != _requisicao) return;
       setState(() {
@@ -110,6 +134,20 @@ class _AgendarPageState extends State<AgendarPage> {
     final navigator = Navigator.of(context);
 
     try {
+      final original = widget.agendamentoOriginal;
+      if (original != null) {
+        final data = _data!;
+        final hora = _hora!;
+        await repository.reagendar(original, data: data, hora: hora);
+        if (!mounted) return;
+        navigator.pop();
+        messenger.showSnackBar(
+          SnackBar(
+              content: Text('Reagendado para ${formatarData(data)} às $hora.')),
+        );
+        return;
+      }
+
       final agendamento = await repository.agendar(
         barbearia: widget.barbearia,
         barbeiro: _barbeiro!,
@@ -117,6 +155,7 @@ class _AgendarPageState extends State<AgendarPage> {
         data: _data!,
         hora: _hora!,
       );
+      if (!mounted) return;
       abaAtual.value = 1; // abre a aba "Agendamentos"
       navigator.popUntil((rota) => rota.isFirst);
       messenger.showSnackBar(
@@ -148,13 +187,15 @@ class _AgendarPageState extends State<AgendarPage> {
   Widget _blocoDia(DateTime dia) {
     final selecionado = _data == dia;
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _data = dia;
-          _erro = null;
-        });
-        _carregarHorarios();
-      },
+      onTap: _confirmando
+          ? null
+          : () {
+              setState(() {
+                _data = dia;
+                _erro = null;
+              });
+              _carregarHorarios();
+            },
       child: Container(
         width: 68,
         decoration: BoxDecoration(
@@ -171,7 +212,9 @@ class _AgendarPageState extends State<AgendarPage> {
               nomeDiaSemana(dia.weekday),
               style: TextStyle(
                 fontSize: 13,
-                color: selecionado ? AppColors.textoSobreDestaque : AppColors.suave,
+                color: selecionado
+                    ? AppColors.textoSobreDestaque
+                    : AppColors.suave,
               ),
             ),
             const SizedBox(height: 2),
@@ -179,7 +222,9 @@ class _AgendarPageState extends State<AgendarPage> {
               formatarDiaMes(dia),
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: selecionado ? AppColors.textoSobreDestaque : AppColors.texto,
+                color: selecionado
+                    ? AppColors.textoSobreDestaque
+                    : AppColors.texto,
               ),
             ),
           ],
@@ -207,9 +252,11 @@ class _AgendarPageState extends State<AgendarPage> {
     }
     final horarios = _horarios ?? [];
     if (horarios.isEmpty) {
-      return const Text(
-        'Sem horários livres neste dia. Tente outra data ou outro barbeiro.',
-        style: TextStyle(color: AppColors.suave),
+      return Text(
+        widget.agendamentoOriginal == null
+            ? 'Sem horários livres neste dia. Tente outra data ou outro barbeiro.'
+            : 'Sem outros horários livres neste dia. Tente outra data.',
+        style: const TextStyle(color: AppColors.suave),
       );
     }
     return Wrap(
@@ -220,7 +267,9 @@ class _AgendarPageState extends State<AgendarPage> {
           OpcaoChip(
             texto: h,
             selecionado: _hora == h,
-            aoSelecionar: () => setState(() => _hora = h),
+            aoSelecionar: () {
+              if (!_confirmando) setState(() => _hora = h);
+            },
           ),
       ],
     );
@@ -229,58 +278,70 @@ class _AgendarPageState extends State<AgendarPage> {
   @override
   Widget build(BuildContext context) {
     final b = widget.barbearia;
+    final original = widget.agendamentoOriginal;
 
     return Scaffold(
       appBar: AppBar(title: Text(b.nome)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Novo agendamento',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          Text(
+            original == null ? 'Novo agendamento' : 'Reagendar',
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           if (_erro != null) ...[
             const SizedBox(height: 14),
             MensagemErro(_erro!),
           ],
-          _titulo('Serviço'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final s in b.servicos)
-                OpcaoChip(
-                  texto: '${s.nome} · ${s.duracaoMin} min · ${formatarPreco(s.preco)}',
-                  selecionado: _servico?.id == s.id,
-                  aoSelecionar: () {
-                    setState(() {
-                      _servico = s;
-                      _erro = null;
-                    });
-                    _carregarHorarios();
-                  },
-                ),
-            ],
-          ),
-          _titulo('Barbeiro'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final barbeiro in b.barbeiros)
-                OpcaoBarbeiro(
-                  barbeiro: barbeiro,
-                  selecionado: _barbeiro?.id == barbeiro.id,
-                  aoSelecionar: () {
-                    setState(() {
-                      _barbeiro = barbeiro;
-                      _erro = null;
-                    });
-                    _carregarHorarios();
-                  },
-                ),
-            ],
-          ),
+          if (original != null) ...[
+            const SizedBox(height: 8),
+            Text('${original.servico.nome} · ${original.barbeiro.nome}'),
+            Text(
+              'Horário atual: ${formatarData(original.inicio)} '
+              'às ${formatarHora(original.inicio)}',
+              style: const TextStyle(color: AppColors.suave),
+            ),
+          ] else ...[
+            _titulo('Serviço'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in b.servicos)
+                  OpcaoChip(
+                    texto:
+                        '${s.nome} · ${s.duracaoMin} min · ${formatarPreco(s.preco)}',
+                    selecionado: _servico?.id == s.id,
+                    aoSelecionar: () {
+                      setState(() {
+                        _servico = s;
+                        _erro = null;
+                      });
+                      _carregarHorarios();
+                    },
+                  ),
+              ],
+            ),
+            _titulo('Barbeiro'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final barbeiro in b.barbeiros)
+                  OpcaoBarbeiro(
+                    barbeiro: barbeiro,
+                    selecionado: _barbeiro?.id == barbeiro.id,
+                    aoSelecionar: () {
+                      setState(() {
+                        _barbeiro = barbeiro;
+                        _erro = null;
+                      });
+                      _carregarHorarios();
+                    },
+                  ),
+              ],
+            ),
+          ],
           _titulo('Data'),
           SizedBox(
             height: 64,
@@ -302,7 +363,11 @@ class _AgendarPageState extends State<AgendarPage> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2.5),
                   )
-                : const Text('Confirmar agendamento'),
+                : Text(
+                    original == null
+                        ? 'Confirmar agendamento'
+                        : 'Confirmar novo horário',
+                  ),
           ),
         ],
       ),

@@ -41,12 +41,20 @@ abstract class AppRepository extends ChangeNotifier {
     required Barbeiro barbeiro,
     required Servico servico,
     required DateTime data,
+    int? ignorarAgendamentoId,
   });
 
   Future<Agendamento> agendar({
     required Barbearia barbearia,
     required Barbeiro barbeiro,
     required Servico servico,
+    required DateTime data,
+    required String hora,
+  });
+
+  /// Troca apenas a data e a hora de uma reserva futura do cliente.
+  Future<void> reagendar(
+    Agendamento agendamento, {
     required DateTime data,
     required String hora,
   });
@@ -73,12 +81,18 @@ abstract class AppRepository extends ChangeNotifier {
   /// Agendamentos do barbeiro logado em [dia], em ordem de horário.
   Future<List<Agendamento>> agendaDoBarbeiro(DateTime dia);
 
-  /// Quantos agendamentos ativos o barbeiro logado tem em cada dia do mês de
+  /// Quantos agendamentos sem cancelamento o barbeiro tem em cada dia de
   /// [mes] (a chave é o dia do mês; dias sem ninguém ficam de fora).
   Future<Map<int, int>> diasAgendados(DateTime mes);
 
   /// Cancela um horário futuro (o próprio cliente ou o barbeiro).
   Future<void> cancelar(int agendamentoId);
+
+  /// O barbeiro registra o resultado após o fim do horário.
+  Future<void> registrarPresenca(
+    int agendamentoId, {
+    required bool compareceu,
+  });
 
   // ---------- Perfil do barbeiro ----------
   /// Barbeiro logado e a barbearia dele (null se a conta não for de barbeiro).

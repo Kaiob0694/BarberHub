@@ -2,7 +2,19 @@ import 'barbearia.dart';
 import 'barbeiro.dart';
 import 'servico.dart';
 
-enum StatusAgendamento { agendado, cancelado }
+enum StatusAgendamento {
+  agendado,
+  cancelado,
+  concluido,
+  falta;
+
+  String get rotulo => switch (this) {
+        agendado => 'Aguardando registro',
+        cancelado => 'Cancelado',
+        concluido => 'Concluído',
+        falta => 'Falta',
+      };
+}
 
 class Agendamento {
   final int id;
@@ -31,7 +43,10 @@ class Agendamento {
 
   double get preco => servico.preco;
 
-  /// Ainda vai acontecer e não foi cancelado.
+  bool get podeRegistrarPresenca =>
+      status == StatusAgendamento.agendado && !fim.isAfter(DateTime.now());
+
+  /// Ainda vai acontecer e está agendado.
   bool get ehProximo =>
       status == StatusAgendamento.agendado && inicio.isAfter(DateTime.now());
 }

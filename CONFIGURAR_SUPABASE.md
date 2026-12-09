@@ -28,6 +28,11 @@ a barbearia e envia as fotos de uma vez. Para isso funcionar na nuvem:
 O barbeiro cria a conta no app; depois rode `supabase/ligar_barbeiro.sql` com o e-mail dele.
 Ele sai e entra de novo.
 
+## Reagendamento e registro de presença
+Execute `supabase/reagendamento_presenca.sql` no **SQL Editor** após instalar o
+`schema.sql`. Em um projeto que já tem agendamentos, execute apenas esse
+arquivo para atualizar a agenda e preservar as reservas existentes.
+
 ## Avisos de novos agendamentos para o barbeiro
 Notificação no app e mensagem de WhatsApp para o barbeiro quando um cliente agenda:
 veja `CONFIGURAR_AVISOS.md`.

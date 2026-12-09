@@ -107,10 +107,15 @@ class MockAppRepository extends AppRepository {
     ];
   }
 
-  /// Um horário já ocupado por "outro cliente", só para ver o bloqueio funcionando.
+  /// Um horário ocupado e dois atendimentos para demonstrar o registro de presença.
   void _semearAgendamentos() {
     final barbearia = _barbearias.first;
-    final amanha = DateTime.now().add(const Duration(days: 1));
+    final hoje = DateTime.now();
+    final amanha = DateTime(hoje.year, hoje.month, hoje.day + 1);
+    final diaAnterior = DateTime(hoje.year, hoje.month, hoje.day - 1);
+    final diaAtendido = diaAnterior.weekday == DateTime.sunday
+        ? DateTime(hoje.year, hoje.month, hoje.day - 2)
+        : diaAnterior;
     _agendamentos.add(
       Agendamento(
         id: 1,
@@ -123,6 +128,24 @@ class MockAppRepository extends AppRepository {
         inicio: DateTime(amanha.year, amanha.month, amanha.day, 10, 0),
       ),
     );
+    for (var i = 0; i < 2; i++) {
+      _agendamentos.add(
+        Agendamento(
+          id: i + 2,
+          usuarioId: '1',
+          clienteNome: 'Cliente Demo',
+          barbearia: barbearia,
+          barbeiro: barbearia.barbeiros.first,
+          servico: barbearia.servicos[i],
+          inicio: DateTime(
+            diaAtendido.year,
+            diaAtendido.month,
+            diaAtendido.day,
+            14 + i,
+          ),
+        ),
+      );
+    }
   }
 
   // ---------- Autenticação ----------
@@ -314,17 +337,28 @@ class MockAppRepository extends AppRepository {
     required Barbeiro barbeiro,
     required Servico servico,
     required DateTime data,
+    int? ignorarAgendamentoId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
-    return _calcularHorarios(barbearia, barbeiro, servico, data);
+    final podeIgnorar = _agendamentos.any(
+      (a) => a.id == ignorarAgendamentoId && a.usuarioId == _usuario?.id,
+    );
+    return _calcularHorarios(
+      barbearia,
+      barbeiro,
+      servico,
+      data,
+      ignorarId: podeIgnorar ? ignorarAgendamentoId : null,
+    );
   }
 
   List<String> _calcularHorarios(
     Barbearia barbearia,
     Barbeiro barbeiro,
     Servico servico,
-    DateTime data,
-  ) {
+    DateTime data, {
+    int? ignorarId,
+  }) {
     return calcularHorarios(
       barbearia: barbearia,
       servico: servico,
@@ -333,6 +367,7 @@ class MockAppRepository extends AppRepository {
           .where(
             (a) =>
                 a.barbeiro.id == barbeiro.id &&
+                a.id != ignorarId &&
                 a.status == StatusAgendamento.agendado,
           )
           .map((a) => (inicio: a.inicio, fim: a.fim)),
@@ -361,15 +396,6 @@ class MockAppRepository extends AppRepository {
       );
     }
 
-    final partes = hora.split(':');
-    final inicio = DateTime(
-      data.year,
-      data.month,
-      data.day,
-      int.parse(partes[0]),
-      int.parse(partes[1]),
-    );
-
     final agendamento = Agendamento(
       id: _proximoIdAgendamento++,
       usuarioId: usuario.id,
@@ -378,11 +404,77 @@ class MockAppRepository extends AppRepository {
       barbearia: barbearia,
       barbeiro: barbeiro,
       servico: servico,
-      inicio: inicio,
+      inicio: _inicioDoHorario(data, hora),
     );
     _agendamentos.add(agendamento);
     notifyListeners();
     return agendamento;
+  }
+
+  DateTime _inicioDoHorario(DateTime data, String hora) {
+    final partes = hora.split(':');
+    return DateTime(
+      data.year,
+      data.month,
+      data.day,
+      int.parse(partes[0]),
+      int.parse(partes[1]),
+    );
+  }
+
+  @override
+  Future<void> reagendar(
+    Agendamento agendamento, {
+    required DateTime data,
+    required String hora,
+  }) async {
+    final inicioAnterior = agendamento.inicio;
+    await Future<void>.delayed(_latencia);
+    final indice = _agendamentos.indexWhere(
+      (a) => a.id == agendamento.id && a.usuarioId == _usuario?.id,
+    );
+    if (indice == -1 || !_agendamentos[indice].ehProximo) {
+      throw const RepositoryException(
+          'Não foi possível reagendar este horário.');
+    }
+
+    final atual = _agendamentos[indice];
+    final livres = _calcularHorarios(
+      atual.barbearia,
+      atual.barbeiro,
+      atual.servico,
+      data,
+      ignorarId: atual.id,
+    );
+    if (!livres.contains(hora)) {
+      throw const RepositoryException(
+        'Esse horário não está mais disponível. Escolha outro.',
+      );
+    }
+
+    final novoInicio = _inicioDoHorario(data, hora);
+    if (atual.inicio == novoInicio) return;
+    if (atual.inicio != inicioAnterior) {
+      throw const RepositoryException(
+        'Este agendamento mudou. Consulte o horário atualizado.',
+      );
+    }
+
+    if (novoInicio.isAfter(DateTime.now().add(const Duration(days: 60)))) {
+      throw const RepositoryException(
+          'Horário fora do expediente ou já passado.');
+    }
+    _agendamentos[indice] = Agendamento(
+      id: atual.id,
+      usuarioId: atual.usuarioId,
+      clienteNome: atual.clienteNome,
+      clienteTelefone: atual.clienteTelefone,
+      barbearia: atual.barbearia,
+      barbeiro: atual.barbeiro,
+      servico: atual.servico,
+      inicio: novoInicio,
+    );
+    notifyListeners();
   }
 
   @override
@@ -422,7 +514,7 @@ class MockAppRepository extends AppRepository {
     final dias = <int, int>{};
     for (final a in _agendamentos) {
       if (a.barbeiro.id == barbeiroId &&
-          a.status == StatusAgendamento.agendado &&
+          a.status != StatusAgendamento.cancelado &&
           a.inicio.year == mes.year &&
           a.inicio.month == mes.month) {
         dias[a.inicio.day] = (dias[a.inicio.day] ?? 0) + 1;
@@ -446,6 +538,30 @@ class MockAppRepository extends AppRepository {
       throw const RepositoryException('Não foi possível cancelar este agendamento.');
     }
     _agendamentos[indice].status = StatusAgendamento.cancelado;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> registrarPresenca(
+    int agendamentoId, {
+    required bool compareceu,
+  }) async {
+    await Future<void>.delayed(_latencia);
+    final barbeiroId = _barbeiroDaConta[_usuario?.id];
+    final status =
+        compareceu ? StatusAgendamento.concluido : StatusAgendamento.falta;
+    final indice = _agendamentos.indexWhere(
+      (a) => a.id == agendamentoId && a.barbeiro.id == barbeiroId,
+    );
+    if (indice == -1) {
+      throw const RepositoryException('Não foi possível registrar a presença.');
+    }
+    final agendamento = _agendamentos[indice];
+    if (agendamento.status == status) return;
+    if (!agendamento.podeRegistrarPresenca) {
+      throw const RepositoryException('Não foi possível registrar a presença.');
+    }
+    agendamento.status = status;
     notifyListeners();
   }
 

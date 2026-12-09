@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -23,6 +25,8 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
   List<Agendamento>? _agenda;
   String? _erro;
   int _requisicao = 0;
+  late final Timer _atualizarAcoes;
+  final Set<int> _registrandoPresenca = {};
 
   static DateTime _hoje() {
     final agora = DateTime.now();
@@ -34,10 +38,17 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
     super.initState();
     repository.addListener(_carregar);
     _carregar();
+    _atualizarAcoes = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_agenda?.any((a) => a.status == StatusAgendamento.agendado) ??
+          false) {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void dispose() {
+    _atualizarAcoes.cancel();
     repository.removeListener(_carregar);
     super.dispose();
   }
@@ -95,9 +106,57 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await repository.cancelar(a.id);
-      messenger.showSnackBar(const SnackBar(content: Text('Horário cancelado.')));
+      messenger
+          .showSnackBar(const SnackBar(content: Text('Horário cancelado.')));
     } on RepositoryException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.mensagem)));
+    }
+  }
+
+  Future<void> _registrarPresenca(
+    Agendamento a, {
+    required bool compareceu,
+  }) async {
+    final acao = compareceu ? 'Concluir atendimento' : 'Marcar falta';
+    final confirmou = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$acao?'),
+        content: Text(
+          '${a.clienteNome}, ${a.servico.nome} às ${formatarHora(a.inicio)}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Voltar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(acao),
+          ),
+        ],
+      ),
+    );
+    if (confirmou != true || !mounted) return;
+
+    setState(() => _registrandoPresenca.add(a.id));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await repository.registrarPresenca(a.id, compareceu: compareceu);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            compareceu ? 'Atendimento concluído.' : 'Falta registrada.',
+          ),
+        ),
+      );
+    } on RepositoryException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(e.mensagem)));
+      _carregar();
+    } finally {
+      if (mounted) setState(() => _registrandoPresenca.remove(a.id));
     }
   }
 
@@ -178,6 +237,8 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
     final ativos =
         agenda.where((a) => a.status == StatusAgendamento.agendado).toList();
     final total = ativos.fold<double>(0, (soma, a) => soma + a.preco);
+    final cancelados =
+        agenda.where((a) => a.status == StatusAgendamento.cancelado).length;
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -186,9 +247,9 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
         if (_erro != null) MensagemErro(_erro!),
         Row(
           children: [
-            _resumo('Agendamentos', '${ativos.length}'),
+            _resumo('Pendentes', '${ativos.length}'),
             const SizedBox(width: 10),
-            _resumo('Cancelados', '${agenda.length - ativos.length}'),
+            _resumo('Cancelados', '$cancelados'),
             const SizedBox(width: 10),
             _resumo('Previsto', formatarPreco(total)),
           ],
@@ -245,7 +306,7 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
   }
 
   Widget _item(Agendamento a) {
-    final cancelado = a.status == StatusAgendamento.cancelado;
+    final registrando = _registrandoPresenca.contains(a.id);
     final telefone = a.clienteTelefone;
 
     return Container(
@@ -256,52 +317,91 @@ class _DiaAgendaPageState extends State<DiaAgendaPage> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borda),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
+          Row(
             children: [
-              Text(
-                formatarHora(a.inicio),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Column(
+                children: [
+                  Text(
+                    formatarHora(a.inicio),
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    formatarHora(a.fim),
+                    style:
+                        const TextStyle(color: AppColors.suave, fontSize: 12),
+                  ),
+                ],
               ),
-              Text(
-                formatarHora(a.fim),
-                style: const TextStyle(color: AppColors.suave, fontSize: 12),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      a.clienteNome,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      '${a.servico.nome} · ${formatarPreco(a.preco)}',
+                      style:
+                          const TextStyle(color: AppColors.suave, fontSize: 13),
+                    ),
+                    if (telefone != null)
+                      SelectableText(
+                        telefone,
+                        style: const TextStyle(
+                            color: AppColors.suave, fontSize: 13),
+                      ),
+                    if (!a.ehProximo)
+                      Text(
+                        a.status.rotulo,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: switch (a.status) {
+                            StatusAgendamento.agendado => AppColors.suave,
+                            StatusAgendamento.concluido => AppColors.sucesso,
+                            StatusAgendamento.cancelado ||
+                            StatusAgendamento.falta =>
+                              AppColors.erro,
+                          },
+                        ),
+                      ),
+                  ],
+                ),
               ),
+              if (a.ehProximo)
+                IconButton(
+                  tooltip: 'Cancelar horário',
+                  icon: const Icon(Icons.close, color: AppColors.erro),
+                  onPressed: () => _cancelar(a),
+                ),
             ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (a.podeRegistrarPresenca || registrando) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Text(
-                  a.clienteNome,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                OutlinedButton(
+                  onPressed: registrando
+                      ? null
+                      : () => _registrarPresenca(a, compareceu: true),
+                  child: const Text('Concluir atendimento'),
                 ),
-                Text(
-                  '${a.servico.nome} · ${formatarPreco(a.preco)}',
-                  style: const TextStyle(color: AppColors.suave, fontSize: 13),
+                TextButton(
+                  onPressed: registrando
+                      ? null
+                      : () => _registrarPresenca(a, compareceu: false),
+                  child: const Text('Marcar falta'),
                 ),
-                if (telefone != null)
-                  SelectableText(
-                    telefone,
-                    style: const TextStyle(color: AppColors.suave, fontSize: 13),
-                  ),
               ],
             ),
-          ),
-          if (cancelado)
-            const Text(
-              'Cancelado',
-              style: TextStyle(color: Color(0xFFF3A89D), fontSize: 12),
-            )
-          else if (a.ehProximo)
-            IconButton(
-              tooltip: 'Cancelar horário',
-              icon: const Icon(Icons.close, color: AppColors.erro),
-              onPressed: () => _cancelar(a),
-            ),
+          ],
         ],
       ),
     );
