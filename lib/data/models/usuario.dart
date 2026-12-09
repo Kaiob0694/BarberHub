@@ -6,6 +6,7 @@ class Usuario {
 
   /// Conta ligada a um barbeiro: abre o painel em vez da tela de cliente.
   final bool ehBarbeiro;
+  final int? barbeariaRecepcaoId;
 
   const Usuario({
     required this.id,
@@ -13,5 +14,6 @@ class Usuario {
     required this.email,
     this.telefone,
     this.ehBarbeiro = false,
+    this.barbeariaRecepcaoId,
   });
 }

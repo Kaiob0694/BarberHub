@@ -143,7 +143,8 @@ class _LoginPageState extends State<LoginPage> {
               Text(
                 'Modo demonstração (senha 12345678)\n'
                 'Cliente: demo@barbearia.com\n'
-                'Barbeiro: barbeiro@barbearia.com',
+                'Barbeiro: barbeiro@barbearia.com\n'
+                'Recepção: recepcao@barbearia.com',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.suave, fontSize: 12),
               ),

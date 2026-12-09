@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
 import '../models/perfil_barbeiro.dart';
@@ -94,6 +95,16 @@ abstract class AppRepository extends ChangeNotifier {
     int agendamentoId, {
     required bool compareceu,
   });
+
+  // ---------- Recepção ----------
+  Future<Barbearia> barbeariaDaRecepcao();
+
+  Future<List<Agendamento>> agendaDaRecepcao(DateTime dia);
+
+  Future<Map<int, Expediente>> expedientesDosBarbeiros(Iterable<int> ids);
+
+  /// Turnos nulos restauram o expediente da barbearia.
+  Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos);
 
   // ---------- Perfil do barbeiro ----------
   /// Barbeiro logado e a barbearia dele (null se a conta não for de barbeiro).
