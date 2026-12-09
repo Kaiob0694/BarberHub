@@ -25,6 +25,7 @@ class Agendamento {
   final Barbeiro barbeiro;
   final Servico servico;
   final DateTime inicio;
+  final DateTime criadoEm;
   StatusAgendamento status;
 
   Agendamento({
@@ -36,8 +37,9 @@ class Agendamento {
     required this.barbeiro,
     required this.servico,
     required this.inicio,
+    DateTime? criadoEm,
     this.status = StatusAgendamento.agendado,
-  });
+  }) : criadoEm = criadoEm ?? DateTime.now();
 
   DateTime get fim => inicio.add(Duration(minutes: servico.duracaoMin));
 

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
+import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -59,7 +60,7 @@ class SupabaseAppRepository extends AppRepository {
     return usuario;
   }
 
-  /// Avisa as telas quando um agendamento é criado ou cancelado.
+  /// Atualiza a agenda e a central de notificações em tempo real.
   void _ouvirMudancas() {
     if (_canal != null) return;
     _canal = _db
@@ -68,6 +69,12 @@ class SupabaseAppRepository extends AppRepository {
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'agendamentos',
+          callback: (_) => notifyListeners(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'avisos_agendamentos_lidos',
           callback: (_) => notifyListeners(),
         )
         .subscribe();
@@ -454,6 +461,44 @@ class SupabaseAppRepository extends AppRepository {
 
   // ---------- Avisos para o barbeiro ----------
   @override
+  Future<List<AvisoAgendamento>> listarAvisos({
+    int? antesDe,
+    int limite = 30,
+  }) => _tentar(() async {
+    if (_barbeiroId == null) return <AvisoAgendamento>[];
+    var consulta = _db.from('avisos_agendamentos').select();
+    if (antesDe != null) consulta = consulta.lt('id', antesDe);
+    final linhas = await consulta.order('id', ascending: false).limit(limite);
+    return linhas.map((linha) => AvisoAgendamento(
+      id: linha['id'] as int,
+      clienteNome: linha['cliente_nome'] as String,
+      servicoNome: linha['servico_nome'] as String,
+      inicio: DateTime.parse(linha['inicio'] as String),
+      criadoEm: DateTime.parse(linha['criado_em'] as String),
+      status: StatusAgendamento.values.byName(linha['status'] as String),
+      lido: linha['lido'] as bool,
+    )).toList();
+  });
+
+  @override
+  Future<bool> temAvisosNaoLidos() => _tentar(() async {
+    if (_barbeiroId == null) return false;
+    final linhas = await _db.from('avisos_agendamentos').select('id')
+        .eq('lido', false).limit(1);
+    return linhas.isNotEmpty;
+  });
+
+  @override
+  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false}) =>
+      _tentar(() async {
+        await _db.rpc('marcar_aviso_lido', params: {
+          'p_agendamento_id': id,
+          'p_incluir_anteriores': incluirAnteriores,
+        });
+        notifyListeners();
+      });
+
+  @override
   Future<void> registrarDispositivo(String token, String plataforma) =>
       _tentar(() async {
         await _db.rpc(
@@ -533,6 +578,7 @@ class SupabaseAppRepository extends AppRepository {
         preco: (l['preco'] as num).toDouble(),
       ),
       inicio: inicio,
+      criadoEm: DateTime.parse(l['criado_em'] as String),
       status: StatusAgendamento.values.byName(l['status'] as String),
     );
   }

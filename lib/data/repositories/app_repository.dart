@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/agendamento.dart';
+import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -106,6 +107,12 @@ abstract class AppRepository extends ChangeNotifier {
   Future<void> removerMinhaFoto();
 
   // ---------- Avisos para o barbeiro ----------
+  Future<List<AvisoAgendamento>> listarAvisos({int? antesDe, int limite = 30});
+
+  Future<bool> temAvisosNaoLidos();
+
+  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false});
+
   /// Guarda o aparelho para receber a notificação de novo agendamento.
   Future<void> registrarDispositivo(String token, String plataforma);
 

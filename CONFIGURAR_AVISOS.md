@@ -106,8 +106,8 @@ Use um emulador **com Google Play** ou um celular de verdade (o Firebase precisa
 
 ## 6. Testar
 
-1. Entre no app como **barbeiro**, aceite a permissão de notificação e toque no **sino** para
-   cadastrar o seu WhatsApp (com DDD).
+1. Entre no app como **barbeiro** e aceite a permissão de notificação. Abra o
+   **sininho** e toque na **engrenagem** para cadastrar seu WhatsApp com DDD.
 2. Em outro aparelho, ou depois de sair, entre como **cliente** e agende com esse barbeiro.
 3. Se não chegou, veja o resultado em **Edge Functions → avisar-barbeiro → Logs**. Cada agendamento
    gera uma linha como `agendamento 12 {"push":"push enviado para 1 aparelho(s)","whatsapp":"whatsapp ignorado: ..."}`.

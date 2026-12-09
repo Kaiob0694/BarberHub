@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../core/utils/horarios.dart';
 import '../../core/utils/whatsapp.dart';
 import '../models/agendamento.dart';
+import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
@@ -36,6 +37,7 @@ class MockAppRepository extends AppRepository {
     ),
   ];
   final List<Agendamento> _agendamentos = [];
+  final Set<int> _avisosLidos = {};
   late final List<Barbearia> _barbearias = _criarBarbearias();
 
   Usuario? _usuario;
@@ -118,7 +120,7 @@ class MockAppRepository extends AppRepository {
         : diaAnterior;
     _agendamentos.add(
       Agendamento(
-        id: 1,
+        id: 3,
         usuarioId: '0',
         clienteNome: 'João (exemplo)',
         clienteTelefone: '(12) 99999-1234',
@@ -126,12 +128,13 @@ class MockAppRepository extends AppRepository {
         barbeiro: barbearia.barbeiros.first,
         servico: barbearia.servicos[2],
         inicio: DateTime(amanha.year, amanha.month, amanha.day, 10, 0),
+        criadoEm: hoje,
       ),
     );
     for (var i = 0; i < 2; i++) {
       _agendamentos.add(
         Agendamento(
-          id: i + 2,
+          id: i + 1,
           usuarioId: '1',
           clienteNome: 'Cliente Demo',
           barbearia: barbearia,
@@ -143,6 +146,7 @@ class MockAppRepository extends AppRepository {
             diaAtendido.day,
             14 + i,
           ),
+          criadoEm: diaAtendido,
         ),
       );
     }
@@ -473,6 +477,7 @@ class MockAppRepository extends AppRepository {
       barbeiro: atual.barbeiro,
       servico: atual.servico,
       inicio: novoInicio,
+      criadoEm: atual.criadoEm,
     );
     notifyListeners();
   }
@@ -566,6 +571,45 @@ class MockAppRepository extends AppRepository {
   }
 
   // ---------- Avisos para o barbeiro ----------
+  Iterable<Agendamento> get _reservasDosMeusAvisos {
+    final barbeiroId = _barbeiroDaConta[_usuario?.id];
+    return _agendamentos.where((a) => a.barbeiro.id == barbeiroId);
+  }
+
+  @override
+  Future<List<AvisoAgendamento>> listarAvisos({
+    int? antesDe,
+    int limite = 30,
+  }) async {
+    final reservas = _reservasDosMeusAvisos
+        .where((a) => antesDe == null || a.id < antesDe)
+        .toList()
+      ..sort((a, b) => b.id.compareTo(a.id));
+    return reservas.take(limite).map((a) => AvisoAgendamento(
+      id: a.id,
+      clienteNome: a.clienteNome,
+      servicoNome: a.servico.nome,
+      inicio: a.inicio,
+      criadoEm: a.criadoEm,
+      status: a.status,
+      lido: _avisosLidos.contains(a.id),
+    )).toList();
+  }
+
+  @override
+  Future<bool> temAvisosNaoLidos() async =>
+      _reservasDosMeusAvisos.any((a) => !_avisosLidos.contains(a.id));
+
+  @override
+  Future<void> marcarAvisoLido(int id, {bool incluirAnteriores = false}) async {
+    for (final reserva in _reservasDosMeusAvisos) {
+      if (reserva.id == id || (incluirAnteriores && reserva.id < id)) {
+        _avisosLidos.add(reserva.id);
+      }
+    }
+    notifyListeners();
+  }
+
   // No modo demonstração não há servidor: o número só fica na memória.
   final Map<String, String> _whatsappDaConta = {};
 

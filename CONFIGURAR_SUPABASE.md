@@ -34,8 +34,10 @@ Execute `supabase/reagendamento_presenca.sql` no **SQL Editor** após instalar o
 arquivo para atualizar a agenda e preservar as reservas existentes.
 
 ## Avisos de novos agendamentos para o barbeiro
-Notificação no app e mensagem de WhatsApp para o barbeiro quando um cliente agenda:
-veja `CONFIGURAR_AVISOS.md`.
+Execute `supabase/central_notificacoes.sql` no **SQL Editor** após o `schema.sql`
+para habilitar o histórico do sininho. Ele mostra também os agendamentos
+existentes e guarda a leitura por reserva. Para configurar o push no Android e
+o WhatsApp, siga `CONFIGURAR_AVISOS.md`.
 
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.
