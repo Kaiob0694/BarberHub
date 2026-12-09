@@ -1,4 +1,5 @@
 import '../../data/models/barbearia.dart';
+import '../../data/models/expediente.dart';
 import '../../data/models/servico.dart';
 import '../constants.dart';
 import 'formatters.dart';
@@ -11,12 +12,17 @@ List<String> calcularHorarios({
   required Servico servico,
   required DateTime data,
   required Iterable<Intervalo> ocupados,
+  Expediente? expediente,
 }) {
   final dia = DateTime(data.year, data.month, data.day);
   if (!barbearia.diasAbertos.contains(dia.weekday)) return [];
 
   final abre = dia.add(Duration(minutes: barbearia.abreMin));
   final fecha = dia.add(Duration(minutes: barbearia.fechaMin));
+  final turno = (expediente ?? expedientePadrao(barbearia))[dia.weekday];
+  if (turno == null) return [];
+  final turnoInicio = dia.add(Duration(minutes: turno.abreMin));
+  final turnoFim = dia.add(Duration(minutes: turno.fechaMin));
   final duracao = Duration(minutes: servico.duracaoMin);
   const passo = Duration(minutes: slotMinutos);
   final agora = DateTime.now();
@@ -27,6 +33,7 @@ List<String> calcularHorarios({
       inicio = inicio.add(passo)) {
     if (!inicio.isAfter(agora)) continue;
     final fim = inicio.add(duracao);
+    if (inicio.isBefore(turnoInicio) || fim.isAfter(turnoFim)) continue;
     final conflito = ocupados.any(
       (o) => inicio.isBefore(o.fim) && fim.isAfter(o.inicio),
     );

@@ -7,6 +7,7 @@ import '../../core/utils/horarios.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
 import '../models/perfil_barbeiro.dart';
@@ -46,6 +47,13 @@ class SupabaseAppRepository extends AppRepository {
   Future<Usuario> _carregarUsuario() async {
     final conta = _db.auth.currentUser!;
     _barbeiroId = await _db.rpc('meu_barbeiro_id') as int?;
+    int? barbeariaRecepcaoId;
+    try {
+      barbeariaRecepcaoId = await _db.rpc<int?>('minha_barbearia_recepcao');
+    } on PostgrestException catch (e) {
+      // Clientes e barbeiros continuam entrando antes de instalar a migração.
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+    }
     final dados = conta.userMetadata ?? {};
     final usuario = Usuario(
       id: conta.id,
@@ -53,6 +61,7 @@ class SupabaseAppRepository extends AppRepository {
       email: conta.email ?? '',
       telefone: dados['telefone'] as String?,
       ehBarbeiro: _barbeiroId != null,
+      barbeariaRecepcaoId: barbeariaRecepcaoId,
     );
     _usuario = usuario;
     _ouvirMudancas();
@@ -252,18 +261,20 @@ class SupabaseAppRepository extends AppRepository {
     int? ignorarAgendamentoId,
   }) =>
       _tentar(() async {
-        final linhas = await _db.rpc(
+        final linhas = await _db.rpc<List<dynamic>>(
           'horarios_ocupados',
           params: {
             'p_barbeiro_id': barbeiro.id,
             'p_dia': _dataSql(data),
             'p_ignorar_agendamento_id': ?ignorarAgendamentoId,
           },
-        ) as List<dynamic>;
+        );
+        final expedientes = await expedientesDosBarbeiros([barbeiro.id]);
         return calcularHorarios(
           barbearia: barbearia,
           servico: servico,
           data: data,
+          expediente: expedientes[barbeiro.id],
           ocupados: linhas.map(
             (l) => (
               inicio: DateTime.parse(l['inicio'] as String),
@@ -379,6 +390,70 @@ class SupabaseAppRepository extends AppRepository {
           'registrar_presenca',
           params: {'p_id': agendamentoId, 'p_compareceu': compareceu},
         );
+        notifyListeners();
+      });
+
+  // ---------- Recepção ----------
+  int _unidadeDaRecepcao() {
+    final id = _usuario?.barbeariaRecepcaoId;
+    if (id == null) {
+      throw const RepositoryException('Sua conta não tem acesso à recepção.');
+    }
+    return id;
+  }
+
+  @override
+  Future<Barbearia> barbeariaDaRecepcao() => _tentar(() async {
+    final linha = await _db.from('barbearias')
+        .select(_selectBarbearia)
+        .eq('id', _unidadeDaRecepcao())
+        .single();
+    return _barbearia(linha);
+  });
+
+  @override
+  Future<List<Agendamento>> agendaDaRecepcao(DateTime dia) => _tentar(() async {
+    final seguinte = DateTime(dia.year, dia.month, dia.day + 1);
+    final linhas = await _db.from('agendamentos')
+        .select(_selectAgendamento)
+        .eq('barbearia_id', _unidadeDaRecepcao())
+        .gte('inicio', _dataSql(dia))
+        .lt('inicio', _dataSql(seguinte))
+        .order('inicio', ascending: true);
+    return linhas.map(_agendamento).toList();
+  });
+
+  @override
+  Future<Map<int, Expediente>> expedientesDosBarbeiros(Iterable<int> ids) =>
+      _tentar(() async {
+        if (ids.isEmpty) return <int, Expediente>{};
+        try {
+          final linhas = await _db.from('expedientes_barbeiros')
+              .select('barbeiro_id, turnos')
+              .inFilter('barbeiro_id', ids.toList());
+          return {
+            for (final linha in linhas)
+              linha['barbeiro_id'] as int: {
+                for (final MapEntry(:key, :value) in
+                    (linha['turnos'] as Map<String, dynamic>).entries)
+                  int.parse(key): (abreMin: value[0] as int, fechaMin: value[1] as int),
+              },
+          };
+        } on PostgrestException catch (e) {
+          if (e.code != 'PGRST205' && e.code != '42P01') rethrow;
+          return <int, Expediente>{};
+        }
+      });
+
+  @override
+  Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos) =>
+      _tentar(() async {
+        await _db.rpc('salvar_expediente_barbeiro', params: {
+          'p_barbeiro_id': barbeiroId,
+          'p_turnos': turnos?.map(
+            (dia, turno) => MapEntry('$dia', [turno.abreMin, turno.fechaMin]),
+          ),
+        });
         notifyListeners();
       });
 

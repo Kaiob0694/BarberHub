@@ -46,9 +46,28 @@ barbeiro cancela um horário. Se o projeto usa Firebase, publique a versão
 atualizada da Edge Function `avisar-barbeiro` para entregar também o push no
 Android, conforme `CONFIGURAR_AVISOS.md`.
 
+## Painel da recepção
+
+1. Execute `supabase/painel_recepcao.sql` no **SQL Editor** após o `schema.sql`.
+2. Cadastre a conta da atendente pelo app. No **SQL Editor**, use o e-mail
+   cadastrado e troque `1` pelo ID da unidade na tabela `barbearias`:
+
+       insert into public.recepcionistas (usuario_id, barbearia_id)
+       select id, 1
+       from auth.users
+       where lower(email) = lower('atendente@exemplo.com')
+       on conflict (usuario_id) do update
+         set barbearia_id = excluded.barbearia_id
+       returning usuario_id, barbearia_id;
+
+3. Saia e entre de novo na conta para abrir a **Recepção**. Ela pode ver a
+   agenda da unidade e cadastrar os turnos semanais de seus profissionais.
+   O expediente individual vale para novas reservas e reagendamentos.
+
 ## Modo demonstração
 `flutter run` sem o `supabase.json` usa dados em memória.
 Barbeiro de teste: `barbeiro@barbearia.com` / `12345678`.
+Recepção de teste: `recepcao@barbearia.com` / `12345678`.
 No modo demonstração nada é salvo.
 
 ## Trocar os dados de exemplo

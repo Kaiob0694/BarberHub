@@ -5,6 +5,7 @@ import '../../core/utils/whatsapp.dart';
 import '../models/agendamento.dart';
 import '../models/aviso_agendamento.dart';
 import '../models/barbearia.dart';
+import '../models/expediente.dart';
 import '../models/barbeiro.dart';
 import '../models/foto_upload.dart';
 import '../models/perfil_barbeiro.dart';
@@ -35,9 +36,19 @@ class MockAppRepository extends AppRepository {
       ),
       '12345678',
     ),
+    const _Conta(
+      Usuario(
+        id: '3',
+        nome: 'Recepção Demo',
+        email: 'recepcao@barbearia.com',
+        barbeariaRecepcaoId: 1,
+      ),
+      '12345678',
+    ),
   ];
   final List<Agendamento> _agendamentos = [];
   final Set<int> _avisosLidos = {};
+  final Map<int, Expediente> _expedientes = {};
   final List<({int id, Agendamento reserva, DateTime criadoEm})>
       _avisosCancelamento = [];
   final Set<int> _avisosClienteLidos = {};
@@ -53,7 +64,7 @@ class MockAppRepository extends AppRepository {
   /// Foto de perfil de cada barbeiro (id -> bytes). Só 1 por barbeiro.
   final Map<int, Uint8List> _fotosBarbeiro = {};
 
-  int _proximoIdUsuario = 3;
+  int _proximoIdUsuario = 4;
   int _proximoIdBarbearia = 3;
   int _proximoIdBarbeiro = 5;
   int _proximoIdServico = 7;
@@ -370,6 +381,7 @@ class MockAppRepository extends AppRepository {
       barbearia: barbearia,
       servico: servico,
       data: data,
+      expediente: _expedientes[barbeiro.id],
       ocupados: _agendamentos
           .where(
             (a) =>
@@ -578,6 +590,77 @@ class MockAppRepository extends AppRepository {
       throw const RepositoryException('Não foi possível registrar a presença.');
     }
     agendamento.status = status;
+    notifyListeners();
+  }
+
+  // ---------- Recepção ----------
+  @override
+  Future<Barbearia> barbeariaDaRecepcao() async {
+    final id = _usuario?.barbeariaRecepcaoId;
+    if (id == null) {
+      throw const RepositoryException('Sua conta não tem acesso à recepção.');
+    }
+    return _comFotosDosBarbeiros(_barbearias.firstWhere((b) => b.id == id));
+  }
+
+  @override
+  Future<List<Agendamento>> agendaDaRecepcao(DateTime dia) async {
+    final unidade = await barbeariaDaRecepcao();
+    final inicio = DateTime(dia.year, dia.month, dia.day);
+    final fim = DateTime(dia.year, dia.month, dia.day + 1);
+    return _agendamentos
+        .where((a) => a.barbearia.id == unidade.id &&
+            !a.inicio.isBefore(inicio) && a.inicio.isBefore(fim))
+        .toList()
+      ..sort((a, b) => a.inicio.compareTo(b.inicio));
+  }
+
+  @override
+  Future<Map<int, Expediente>> expedientesDosBarbeiros(Iterable<int> ids) async => {
+    for (final id in ids)
+      if (_expedientes.containsKey(id)) id: _expedientes[id]!,
+  };
+
+  @override
+  Future<void> salvarExpedienteBarbeiro(int barbeiroId, Expediente? turnos) async {
+    final unidade = await barbeariaDaRecepcao();
+    if (!unidade.barbeiros.any((b) => b.id == barbeiroId)) {
+      throw const RepositoryException(
+        'Você só pode alterar horários de barbeiros da sua unidade.',
+      );
+    }
+
+    if (turnos == null) {
+      _expedientes.remove(barbeiroId);
+    } else {
+      for (final MapEntry(key: dia, value: turno) in turnos.entries) {
+        if (!unidade.diasAbertos.contains(dia) ||
+            turno.abreMin < unidade.abreMin ||
+            turno.fechaMin > unidade.fechaMin ||
+            turno.abreMin >= turno.fechaMin) {
+          throw const RepositoryException(
+            'Os turnos devem ficar dentro do expediente da barbearia.',
+          );
+        }
+      }
+
+      final conflito = _agendamentos
+          .where((a) => a.barbeiro.id == barbeiroId && a.ehProximo)
+          .any((a) {
+            final turno = turnos[a.inicio.weekday];
+            final dia = DateTime(a.inicio.year, a.inicio.month, a.inicio.day);
+            return turno == null ||
+                a.inicio.isBefore(dia.add(Duration(minutes: turno.abreMin))) ||
+                a.fim.isAfter(dia.add(Duration(minutes: turno.fechaMin)));
+          });
+      if (conflito) {
+        throw const RepositoryException(
+          'O novo expediente deixaria reservas futuras de fora. '
+          'Ajuste essas reservas antes de editar o turno.',
+        );
+      }
+      _expedientes[barbeiroId] = Map.unmodifiable(turnos);
+    }
     notifyListeners();
   }
 
